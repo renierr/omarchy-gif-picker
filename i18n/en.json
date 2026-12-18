@@ -15,5 +15,6 @@
   "mode.link": "link",
   "mode.file": "file",
   "on": "on",
-  "off": "off"
+  "off": "off",
+  "setup.needsKey": "Searching for “%1” needs a %2 key first. Set one up below, or press Tab for another source."
 }

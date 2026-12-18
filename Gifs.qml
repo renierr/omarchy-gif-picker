@@ -28,6 +28,7 @@ Item {
   property var status: GifModel.parseStatus("{}")
   property bool statusLoaded: false
   property string notice: ""
+  property bool pickReadySource: false
 
   readonly property string provider: status.provider
   readonly property bool providerReady: status.ready[provider] === true
@@ -60,6 +61,7 @@ Item {
     root.selectedIndex = 0
     root.cursorActive = false
     root.notice = ""
+    root.pickReadySource = true
     root.refreshStatus()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
@@ -99,6 +101,12 @@ Item {
     var providerChanged = root.status.provider !== GifModel.parseStatus(raw).provider
     root.status = GifModel.parseStatus(raw)
     root.statusLoaded = true
+    // On open, skip a source that isn't set up yet when another one is.
+    if (root.pickReadySource) {
+      root.pickReadySource = false
+      var ready = GifModel.firstReady(root.status)
+      if (ready && ready !== root.provider) { root.setOption("provider", ready); return }
+    }
     if (providerChanged || root.results.length === 0) { root.results = []; root.search() }
   }
 
@@ -365,6 +373,14 @@ Item {
               id: guide
               width: parent.width
               spacing: Style.spacing.md
+
+              Label {
+                width: parent.width
+                visible: root.filterText !== ""
+                font.bold: true
+                color: root.selectedText
+                text: strings.t("setup.needsKey").arg(root.filterText).arg(GifModel.providerLabel(root.provider))
+              }
 
               Label {
                 width: parent.width

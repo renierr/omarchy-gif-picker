@@ -15,5 +15,6 @@
   "mode.link": "Link",
   "mode.file": "Datei",
   "on": "an",
-  "off": "aus"
+  "off": "aus",
+  "setup.needsKey": "Für die Suche nach „%1“ fehlt noch ein %2-Key. Unten einrichten oder mit Tab eine andere Quelle wählen."
 }

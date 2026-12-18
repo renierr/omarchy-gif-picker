@@ -11,6 +11,14 @@ function nextProvider(current, delta) {
   return PROVIDERS[(i + (delta || 1) + PROVIDERS.length) % PROVIDERS.length]
 }
 
+// The first source that can search right now, preferring the current one.
+function firstReady(status) {
+  if (!status || !status.ready) return ""
+  if (status.ready[status.provider]) return status.provider
+  for (var i = 0; i < PROVIDERS.length; i++) if (status.ready[PROVIDERS[i]]) return PROVIDERS[i]
+  return ""
+}
+
 function providerLabel(p) {
   return p === "giphy" ? "GIPHY" : p === "klipy" ? "KLIPY" : "Local"
 }
@@ -66,4 +74,4 @@ function parseStatus(raw) {
   return s
 }
 
-if (typeof module !== "undefined") module.exports = { nextProvider: nextProvider, providerLabel: providerLabel, safeUrl: safeUrl, parseResults: parseResults, parseStatus: parseStatus }
+if (typeof module !== "undefined") module.exports = { nextProvider: nextProvider, firstReady: firstReady, providerLabel: providerLabel, safeUrl: safeUrl, parseResults: parseResults, parseStatus: parseStatus }
