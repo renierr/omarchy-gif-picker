@@ -12,6 +12,12 @@ cat > "$CURL_LOG"
 cat "$FIXTURE"
 SH
 chmod +x "$tmp/bin/curl"
+# No-op clipboard and keyboard so insert never types into the real desktop.
+printf '#!/bin/bash\ncat >/dev/null\n' > "$tmp/bin/wl-copy"
+printf '#!/bin/bash\nexit 0\n' > "$tmp/bin/wtype"
+printf '#!/bin/bash\nexit 0\n' > "$tmp/bin/omarchy-notification-send"
+chmod +x "$tmp/bin/wl-copy" "$tmp/bin/wtype" "$tmp/bin/omarchy-notification-send"
+export XDG_STATE_HOME=$tmp/state
 export PATH="$tmp/bin:$PATH" CURL_LOG=$tmp/curl.log
 gp="$here/../bin/gif-picker"
 fail=0
@@ -39,6 +45,21 @@ check "bad response -> request-failed" '[[ $(jq -r .error <<<"$out") == request-
 check "rejects bad key" '! "$gp" key giphy "a b" 2>/dev/null'
 check "insert refuses http" '! "$gp" insert "http://x.invalid/a.gif" 2>/dev/null'
 check "config is private" '[[ $(stat -c %a "$XDG_CONFIG_HOME/gif-picker/config.json") == 600 ]]'
+
+u1=https://static.klipy.com/a.gif; u2=https://static.klipy.com/b.gif
+"$gp" insert "$u1" klipy https://static.klipy.com/a-sm.gif "A" && "$gp" insert "$u2" klipy https://static.klipy.com/b-sm.gif "B" && "$gp" insert "$u1" klipy https://static.klipy.com/a-sm.gif "A"
+check "recent: newest first, deduplicated" '[[ $("$gp" recent | jq -c "[.[].title]") == "[\"A\",\"B\"]" ]]'
+"$gp" insert https://static.klipy.com/c.gif klipy 'javascript:alert(1)' "C"
+check "recent: unsafe preview not stored" '[[ $("$gp" recent | jq length) == 2 ]]'
+check "status carries recent" '[[ $("$gp" status | jq ".recent | length") == 2 ]]'
+"$gp" recent remove "$u2"
+check "recent remove" '[[ $("$gp" recent | jq -c "[.[].url]") == "[\"$u1\"]" ]]'
+"$gp" set showRecent false; "$gp" insert "$u2" klipy https://static.klipy.com/b-sm.gif B
+check "showRecent=false stops recording" '[[ $("$gp" recent | jq length) == 1 ]]'
+"$gp" recent clear
+check "recent clear" '[[ $("$gp" recent) == "[]" ]]'
+"$gp" key-remove klipy
+check "key-remove" '[[ $("$gp" status | jq .keys.klipy) == false ]]'
 
 node "$here/model.test.mjs" || fail=1
 exit $fail

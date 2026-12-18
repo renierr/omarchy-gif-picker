@@ -4,6 +4,29 @@
 
 var PROVIDERS = ["giphy", "klipy", "local"]
 var MAX_ITEMS = 200
+var MODES = ["link", "file"]
+var RATINGS = ["g", "pg", "pg-13", "r"]
+
+// Rows of the settings page, in display order. `kind` decides how a row
+// reacts to Left/Right/Enter; `options` lists the values a choice cycles.
+var SETTINGS = [
+  { key: "provider", kind: "choice", options: PROVIDERS },
+  { key: "mode", kind: "choice", options: MODES },
+  { key: "enter", kind: "toggle" },
+  { key: "rating", kind: "choice", options: RATINGS },
+  { key: "showRecent", kind: "toggle" },
+  { key: "giphyKey", kind: "key", provider: "giphy" },
+  { key: "klipyKey", kind: "key", provider: "klipy" },
+  { key: "localDir", kind: "folder" },
+  { key: "clearRecent", kind: "action" }
+]
+
+// The value a choice row moves to, wrapping around.
+function cycle(options, current, delta) {
+  var i = options.indexOf(current)
+  if (i < 0) i = 0
+  return options[(i + delta + options.length) % options.length]
+}
 
 function nextProvider(current, delta) {
   var i = PROVIDERS.indexOf(current)
@@ -60,18 +83,41 @@ function parseResults(raw) {
   return out
 }
 
+function parseRecent(list) {
+  var out = []
+  if (!Array.isArray(list)) return out
+  for (var i = 0; i < list.length && out.length < 50; i++) {
+    var it = list[i]
+    if (!it || typeof it !== "object" || PROVIDERS.indexOf(it.provider) < 0) continue
+    var isLocal = it.provider === "local"
+    var preview = safeUrl(it.preview, isLocal)
+    var url = typeof it.url === "string" ? it.url : ""
+    url = isLocal ? (url.charAt(0) === "/" && url.length < 2000 ? url : "") : safeUrl(url, false)
+    if (!preview || !url) continue
+    out.push({ id: url, provider: it.provider, preview: preview, url: url,
+               title: typeof it.title === "string" ? it.title.slice(0, 120) : "" })
+  }
+  return out
+}
+
 function parseStatus(raw) {
-  var s = { provider: "giphy", mode: "link", enter: true, localDir: "", ready: { giphy: false, klipy: false, local: false } }
+  var s = { provider: "giphy", mode: "link", enter: true, rating: "pg-13", locale: "en", showRecent: true, localDir: "",
+            keys: { giphy: false, klipy: false }, ready: { giphy: false, klipy: false, local: false }, recent: [] }
   var data
   try { data = JSON.parse(raw) } catch (e) { return s }
   if (!data || typeof data !== "object") return s
   if (PROVIDERS.indexOf(data.provider) >= 0) s.provider = data.provider
   if (data.mode === "file" || data.mode === "link") s.mode = data.mode
   s.enter = data.enter !== false
+  s.showRecent = data.showRecent !== false
+  if (RATINGS.indexOf(data.rating) >= 0) s.rating = data.rating
+  if (typeof data.locale === "string" && /^[a-z]{2}$/.test(data.locale)) s.locale = data.locale
+  if (data.keys && typeof data.keys === "object") { s.keys.giphy = data.keys.giphy === true; s.keys.klipy = data.keys.klipy === true }
+  s.recent = parseRecent(data.recent)
   if (typeof data.localDir === "string") s.localDir = data.localDir.slice(0, 500)
   if (data.ready && typeof data.ready === "object")
     for (var i = 0; i < PROVIDERS.length; i++) s.ready[PROVIDERS[i]] = data.ready[PROVIDERS[i]] === true
   return s
 }
 
-if (typeof module !== "undefined") module.exports = { nextProvider: nextProvider, firstReady: firstReady, providerLabel: providerLabel, safeUrl: safeUrl, parseResults: parseResults, parseStatus: parseStatus }
+if (typeof module !== "undefined") module.exports = { SETTINGS: SETTINGS, cycle: cycle, parseRecent: parseRecent, nextProvider: nextProvider, firstReady: firstReady, providerLabel: providerLabel, safeUrl: safeUrl, parseResults: parseResults, parseStatus: parseStatus }

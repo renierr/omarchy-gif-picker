@@ -33,19 +33,33 @@ Die Keys liegen in `~/.config/gif-picker/config.json` (Rechte 600).
 
 | Taste | Aktion |
 |-------|--------|
-| Tippen | suchen (leer = Trending) |
-| Pfeiltasten, Maus | auswählen |
+| Tippen | suchen (leer = Trends der Quelle) |
+| Pfeiltasten, Maus | auswählen; ↑ aus der ersten Reihe springt in „Zuletzt verwendet“ |
 | Enter / Klick | GIF senden |
 | Tab / Shift+Tab | Quelle wechseln: GIPHY → KLIPY → Lokal |
 | Strg+L | senden als **Link** oder **Datei** |
-| Strg+E | Enter nach dem Einfügen automatisch drücken (an/aus) |
+| Strg+E | nach dem Einfügen automatisch abschicken (an/aus) |
+| Strg+, oder Zahnrad | Einstellungen |
 | Esc | Suche leeren / schließen |
+
+**Ohne Suchbegriff** zeigt das Overlay die Trends der Quelle (GIPHY `trending`, KLIPY `gifs/trending`, je 48 Stück, gefiltert nach Jugendschutz) bzw. beim lokalen Ordner die neuesten Dateien. Darüber stehen die zuletzt gesendeten GIFs (bis 24, gespeichert in `~/.local/state/gif-picker/recent.json`).
 
 **Link** fügt die GIF-URL ein. Telegram, Slack und Discord zeigen sie als animiertes GIF an.
 **Datei** lädt das GIF herunter (Cache: `~/.cache/gif-picker`, 7 Tage) und legt es als Datei in die Zwischenablage (`text/uri-list`). Die App bekommt es dann wie ein angehängtes GIF.
 Eigene GIFs aus dem lokalen Ordner gehen immer als Datei raus.
 
-Weitere Einstellungen: `gif-picker set rating g|pg|pg-13|r`, `gif-picker set locale de`, `gif-picker set localDir <pfad>`.
+## Einstellungen
+
+Zahnrad oder **Strg+,**. Mit ↑↓ wählst du eine Zeile, mit ←→ änderst du sie, Enter übernimmt, Esc geht zurück. Mit der Maus klickst du einfach die Optionen an.
+
+- **Quelle:** GIPHY, KLIPY, Lokal
+- **Senden als:** Link oder Datei
+- **Sofort abschicken:** Enter nach dem Einfügen
+- **Jugendschutz:** G, PG, PG-13, R (bei KLIPY: `content_filter` high, medium, low, off)
+- **Zuletzt verwendet:** Verlauf zeigen und merken
+- **API-Keys:** einfügen aus der Zwischenablage, Key holen ↗, entfernen
+- **Eigener GIF-Ordner:** öffnen; ändern mit `gif-picker set localDir <pfad>`
+- **Verlauf:** leeren
 
 ## Entwickeln
 
@@ -57,4 +71,4 @@ ln -sfn "$PWD" ~/.config/omarchy/plugins/cody.gifs
 
 Liegt das Plugin als Symlink ein, lädt die Shell QML-Änderungen nicht immer neu. Dann hilft `omarchy restart shell`.
 
-Hinweis: KLIPYs Antwortformat ist nicht vollständig dokumentiert. Der Parser akzeptiert `data.data[].file.{sm,md,hd}.gif.url` und ein paar Varianten davon. Mit einem echten Key gegenprüfen.
+KLIPYs Antwortformat ist nicht vollständig dokumentiert. Der Parser liest `data.data[].file.{sm,md,hd}.gif.url` (mit echtem Key geprüft) und akzeptiert ein paar Varianten davon.

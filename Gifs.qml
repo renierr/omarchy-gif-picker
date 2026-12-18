@@ -8,8 +8,8 @@ import qs.Ui
 import "GifModel.js" as GifModel
 
 // GIF search overlay. Opened with `omarchy-shell shell toggle cody.gifs`.
-// All network access and pasting happens in bin/gif-picker; this file only
-// shows what that script returns, after GifModel.parseResults validated it.
+// All network access, settings and pasting happen in bin/gif-picker; this
+// file only shows what that script returns, after GifModel validated it.
 Item {
   id: root
 
@@ -19,8 +19,11 @@ Item {
   readonly property string backend: decodeURIComponent(Qt.resolvedUrl("bin/gif-picker").toString().replace(/^file:\/\//, ""))
 
   property bool opened: false
+  property string view: "main"          // "main" or "settings"
+  property string zone: "grid"          // where the keyboard cursor is: "recent" or "grid"
   property string filterText: ""
   property int selectedIndex: 0
+  property int recentIndex: 0
   property bool cursorActive: false
   property var results: []
   property bool loading: false
@@ -32,6 +35,8 @@ Item {
 
   readonly property string provider: status.provider
   readonly property bool providerReady: status.ready[provider] === true
+  readonly property var recent: status.recent
+  readonly property bool recentVisible: view === "main" && status.showRecent && filterText === "" && recent.length > 0
 
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
@@ -40,25 +45,42 @@ Item {
   property color scrim: Commons.Color.menu.scrim
   property color selectedBackground: Commons.Color.menu.selectedBackground
   property color selectedText: Commons.Color.menu.selectedText
+  // The theme accent, as the image picker uses for its selected frame.
+  property color accent: Commons.Color.accent
   readonly property int cornerRadius: Style.cornerRadius
   property string fontFamily: Style.font.menuFamily
   property int contentMargin: Style.spacing.panelPadding
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int footerHeight: Style.font.caption + Style.spacing.md
   property int contentSpacing: Style.spacing.md
-  property int cardWidth: Math.min(Style.space(680), panel.width - Style.gapsOut * 2)
-  property int cardHeight: Math.min(Style.space(600), panel.height - Style.gapsOut * 2)
+  property int cardWidth: Math.min(Style.space(720), panel.width - Style.gapsOut * 2)
+  property int cardHeight: Math.min(Style.space(640), panel.height - Style.gapsOut * 2)
 
   property int columns: 4
   property int cellWidth: Math.max(1, Math.floor(resultGrid.width / columns))
   property int cellHeight: Math.round(cellWidth * 0.75)
+  property int recentHeight: Math.round(cellHeight * 0.6)
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
+  // Shared with SettingsView, which has no catalog of its own.
+  function tr(key) { return strings.t(key) }
+  function trn(key, n) { return strings.tn(key, n).arg(Commons.I18n.formatNumber(n)) }
+  function optionLabel(key, value) {
+    if (key === "provider") return GifModel.providerLabel(value)
+    if (key === "mode") return strings.t("mode." + value)
+    return String(value).toUpperCase()
+  }
+
+  // ── lifecycle ────────────────────────────────────────────────────────────
+
   function open(payloadJson) {
     root.opened = true
+    root.view = "main"
+    root.zone = "grid"
     root.filterText = ""
     root.selectedIndex = 0
+    root.recentIndex = 0
     root.cursorActive = false
     root.notice = ""
     root.pickReadySource = true
@@ -82,6 +104,8 @@ Item {
     else root.open("{}")
   }
 
+  // ── backend ──────────────────────────────────────────────────────────────
+
   function run(proc, args) {
     proc.running = false
     proc.command = [root.backend].concat(args)
@@ -98,16 +122,20 @@ Item {
   }
 
   function onStatus(raw) {
-    var providerChanged = root.status.provider !== GifModel.parseStatus(raw).provider
-    root.status = GifModel.parseStatus(raw)
+    var next = GifModel.parseStatus(raw)
+    var providerChanged = root.status.provider !== next.provider
+    var searchChanged = providerChanged || root.status.rating !== next.rating
+    root.status = next
     root.statusLoaded = true
+    if (root.recentIndex >= root.recent.length) root.recentIndex = Math.max(0, root.recent.length - 1)
+    if (root.zone === "recent" && !root.recentVisible) root.zone = "grid"
     // On open, skip a source that isn't set up yet when another one is.
     if (root.pickReadySource) {
       root.pickReadySource = false
       var ready = GifModel.firstReady(root.status)
       if (ready && ready !== root.provider) { root.setOption("provider", ready); return }
     }
-    if (providerChanged || root.results.length === 0) { root.results = []; root.search() }
+    if (searchChanged || root.results.length === 0) { root.results = []; root.search() }
   }
 
   function onResults(raw) {
@@ -125,18 +153,61 @@ Item {
 
   function setFilter(next) {
     root.filterText = next.slice(0, 100)
+    root.zone = "grid"
     searchDelay.restart()
   }
 
-  function setOption(key, value) {
-    run(setProc, ["set", key, String(value)])
-  }
+  function setOption(key, value) { run(setProc, ["set", key, String(value)]) }
 
   function switchProvider(delta) {
     root.results = []
     root.errorCode = ""
     setOption("provider", GifModel.nextProvider(root.provider, delta))
   }
+
+  function pasteKey(provider) {
+    root.notice = "saving-key"
+    run(setProc, ["key-from-clipboard", provider])
+  }
+
+  function removeKey(provider) {
+    root.notice = ""
+    run(setProc, ["key-remove", provider])
+  }
+
+  function clearRecent() {
+    root.notice = ""
+    run(setProc, ["recent", "clear"])
+  }
+
+  // Opens (or copies) the page where a source's key is made, or the local
+  // GIF folder. The targets are fixed in bin/gif-picker.
+  function openSignup(provider, copy) {
+    var args = ["signup", provider]
+    if (copy) { args.push("--copy"); root.notice = "copied" }
+    else root.dismiss()
+    Quickshell.execDetached([root.backend].concat(args))
+  }
+
+  function changeSetting(row, delta) {
+    if (row.kind === "choice") setOption(row.key, GifModel.cycle(row.options, root.status[row.key], delta))
+    else if (row.kind === "toggle") setOption(row.key, !root.status[row.key])
+  }
+
+  function activateSetting(row) {
+    if (row.kind === "choice" || row.kind === "toggle") changeSetting(row, 1)
+    else if (row.kind === "key") pasteKey(row.provider)
+    else if (row.kind === "folder") openSignup("local", false)
+    else if (row.key === "clearRecent") clearRecent()
+  }
+
+  function showSettings(show) {
+    root.view = show ? "settings" : "main"
+    root.notice = ""
+    if (!show) { root.results = []; root.search() }
+  }
+
+  // ── selection ────────────────────────────────────────────────────────────
 
   function select(delta) {
     var count = root.results.length
@@ -147,20 +218,38 @@ Item {
     resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
   }
 
-  // Opens (or copies) the page where the current source's key is made, or
-  // the local GIF folder. The targets are fixed in bin/gif-picker.
-  function openSignup(copy) {
-    var args = ["signup", root.provider]
-    if (copy) args.push("--copy")
-    else root.dismiss()
-    Quickshell.execDetached([root.backend].concat(args))
+  function moveUp() {
+    if (root.zone === "grid" && root.recentVisible && (!root.cursorActive || root.selectedIndex < root.columns)) {
+      root.zone = "recent"
+      root.recentIndex = Math.min(root.recent.length - 1, root.cursorActive ? root.selectedIndex : 0)
+      recentList.positionViewAtIndex(root.recentIndex, ListView.Contain)
+    } else if (root.zone === "grid") select(-root.columns)
   }
 
-  function activateIndex(index) {
-    if (index < 0 || index >= root.results.length) return
-    var url = root.results[index].url
+  function moveDown() {
+    if (root.zone === "recent") {
+      root.zone = "grid"
+      root.cursorActive = root.results.length > 0
+      root.selectedIndex = Math.min(root.results.length - 1, Math.max(0, root.recentIndex))
+    } else select(root.columns)
+  }
+
+  function moveSide(delta) {
+    if (root.zone === "recent") {
+      root.recentIndex = Math.max(0, Math.min(root.recent.length - 1, root.recentIndex + delta))
+      recentList.positionViewAtIndex(root.recentIndex, ListView.Contain)
+    } else select(delta)
+  }
+
+  function activateItem(item) {
+    if (!item) return
     root.dismiss()
-    Quickshell.execDetached([root.backend, "insert", url])
+    Quickshell.execDetached([root.backend, "insert", item.url, item.provider || root.provider, item.preview, item.title || ""])
+  }
+
+  function activateCurrent() {
+    if (root.zone === "recent") activateItem(root.recent[root.recentIndex])
+    else if (root.cursorActive) activateItem(root.results[root.selectedIndex])
   }
 
   Timer {
@@ -182,8 +271,7 @@ Item {
   Process {
     id: setProc
     onExited: function(exitCode) {
-      if (exitCode === 0 && root.notice === "saving-key") root.notice = "key-saved"
-      else if (exitCode !== 0 && root.notice === "saving-key") root.notice = "key-invalid"
+      if (root.notice === "saving-key") root.notice = exitCode === 0 ? "key-saved" : "key-invalid"
       root.refreshStatus()
     }
   }
@@ -199,6 +287,59 @@ Item {
     font.family: root.fontFamily
     font.pixelSize: Style.font.body
     wrapMode: Text.WordWrap
+  }
+
+  // One animated preview tile, used by the grid and the recent row.
+  component GifTile: Item {
+    id: tile
+    property string source: ""
+    property bool hasCursor: false
+    property bool dimmed: false
+    signal hovered()
+    signal activated()
+
+    readonly property int frame: Math.max(3, Style.space(5))
+
+    Rectangle {
+      id: tileFrame
+      anchors.fill: parent
+      anchors.margins: Style.space(3)
+      radius: root.cornerRadius
+      color: tile.hasCursor ? root.accent : Qt.alpha(root.foreground, 0.06)
+      clip: true
+
+      AnimatedImage {
+        id: tileImage
+        anchors.fill: parent
+        anchors.margins: tile.hasCursor ? tile.frame : 0
+        opacity: tile.hasCursor || !tile.dimmed ? 1 : 0.55
+        source: tile.source
+        asynchronous: true
+        cache: true
+        fillMode: Image.PreserveAspectCrop
+        playing: root.opened && status === AnimatedImage.Ready
+      }
+
+      // Thin light line between frame and picture so the frame reads on any GIF.
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: tile.frame - Math.max(1, Style.space(2))
+        visible: tile.hasCursor
+        color: "transparent"
+        radius: Math.max(0, root.cornerRadius - tile.frame)
+        border.width: Math.max(1, Style.space(2))
+        border.color: root.background
+      }
+    }
+
+    MouseArea {
+      id: tileMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onPositionChanged: function(mouse) { if (pointerGate.moved(tileMouse, mouse)) tile.hovered() }
+      onClicked: tile.activated()
+    }
   }
 
   OverlayWindow {
@@ -230,41 +371,11 @@ Item {
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
           var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
-          if (event.key === Qt.Key_Escape) {
-            if (root.filterText) root.setFilter("")
-            else root.dismiss()
-          } else if (event.key === Qt.Key_Tab) {
-            root.switchProvider(1)
-          } else if (event.key === Qt.Key_Backtab) {
-            root.switchProvider(-1)
-          } else if (ctrl && event.key === Qt.Key_L) {
-            root.setOption("mode", root.status.mode === "link" ? "file" : "link")
-          } else if (ctrl && event.key === Qt.Key_E) {
-            root.setOption("enter", !root.status.enter)
-          } else if (ctrl && event.key === Qt.Key_O && !root.providerReady) {
-            root.openSignup(false)
-          } else if (ctrl && event.key === Qt.Key_C && !root.providerReady) {
-            root.openSignup(true)
-            root.notice = "copied"
-          } else if (ctrl && event.key === Qt.Key_V && !root.providerReady && root.provider !== "local") {
-            root.notice = "saving-key"
-            root.run(setProc, ["key-from-clipboard", root.provider])
-          } else if (Util.editsFilter(event, root.filterText)) {
-            root.setFilter(Util.editedFilter(event, root.filterText))
-          } else if (Util.readingKey(event) === Qt.Key_Left) {
-            root.select(-1)
-          } else if (Util.readingKey(event) === Qt.Key_Right) {
-            root.select(1)
-          } else if (event.key === Qt.Key_Up) {
-            root.select(-root.columns)
-          } else if (event.key === Qt.Key_Down) {
-            root.select(root.columns)
-          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (searchDelay.running) { searchDelay.stop(); root.search() }
-            else if (root.cursorActive) root.activateIndex(root.selectedIndex)
-          } else if (!ctrl && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
-            root.setFilter(root.filterText + event.text)
-          } else {
+          if (ctrl && (event.key === Qt.Key_Comma || event.key === Qt.Key_S)) {
+            root.showSettings(root.view !== "settings")
+          } else if (root.view === "settings") {
+            if (!root.handleSettingsKey(event, ctrl)) return
+          } else if (!root.handleMainKey(event, ctrl)) {
             return
           }
           event.accepted = true
@@ -279,6 +390,7 @@ Item {
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
 
+        // Header: query (or settings title), source, gear.
         Item {
           width: parent.width
           height: root.headerHeight
@@ -288,8 +400,9 @@ Item {
             anchors.right: providerTag.left
             anchors.rightMargin: root.contentSpacing
             anchors.verticalCenter: parent.verticalCenter
-            text: root.filterText || strings.t("search").arg(GifModel.providerLabel(root.provider))
-            opacity: root.filterText ? 1 : 0.58
+            text: root.view === "settings" ? strings.t("settings.heading")
+              : (root.filterText || strings.t("search").arg(GifModel.providerLabel(root.provider)))
+            opacity: root.view === "settings" || root.filterText ? 1 : 0.58
             font.pixelSize: Style.font.heading
             wrapMode: Text.NoWrap
             elide: Text.ElideRight
@@ -297,11 +410,84 @@ Item {
 
           Label {
             id: providerTag
-            anchors.right: parent.right
+            anchors.right: gear.left
+            anchors.rightMargin: root.contentSpacing
             anchors.verticalCenter: parent.verticalCenter
+            visible: root.view === "main"
             text: GifModel.providerLabel(root.provider)
             font.bold: true
             wrapMode: Text.NoWrap
+          }
+
+          Rectangle {
+            id: gear
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.headerHeight
+            height: root.headerHeight
+            radius: root.cornerRadius
+            color: root.view === "settings" ? root.selectedBackground
+              : gearMouse.containsMouse ? Qt.alpha(root.selectedBackground, 0.4) : "transparent"
+
+            Label {
+              anchors.centerIn: parent
+              text: root.view === "settings" ? "󰅖" : "󰒓"
+              color: root.view === "settings" ? root.selectedText : root.foreground
+              font.pixelSize: Style.font.heading
+            }
+
+            MouseArea {
+              id: gearMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.showSettings(root.view !== "settings")
+            }
+          }
+        }
+
+        // Recently sent GIFs, shown above the results while nothing is typed.
+        Column {
+          id: recentSection
+          width: parent.width
+          visible: root.recentVisible
+          spacing: Style.space(4)
+
+          Label {
+            text: strings.t("recent")
+            opacity: 0.6
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+
+          ListView {
+            id: recentList
+            width: parent.width
+            height: root.recentHeight
+            orientation: ListView.Horizontal
+            model: root.recent
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            delegate: GifTile {
+              required property int index
+              required property var modelData
+              width: Math.round(root.recentHeight * 4 / 3)
+              height: root.recentHeight
+              source: modelData.preview
+              hasCursor: root.zone === "recent" && index === root.recentIndex
+              dimmed: root.zone === "recent"
+              onHovered: { root.zone = "recent"; root.recentIndex = index }
+              onActivated: root.activateItem(modelData)
+            }
+
+            WheelHandler {
+              acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+              onWheel: function(event) {
+                var delta = event.angleDelta.y || event.angleDelta.x
+                recentList.contentX = Math.max(0, Math.min(recentList.contentWidth - recentList.width, recentList.contentX - delta))
+              }
+            }
           }
         }
 
@@ -309,57 +495,35 @@ Item {
           id: body
           width: parent.width
           height: parent.height - root.headerHeight - root.footerHeight - root.contentSpacing * 2
+            - (recentSection.visible ? recentSection.height + root.contentSpacing : 0)
+
+          SettingsView {
+            id: settingsView
+            anchors.fill: parent
+            visible: root.view === "settings"
+            host: root
+          }
 
           GridView {
             id: resultGrid
             anchors.fill: parent
-            visible: root.providerReady
+            visible: root.view === "main" && root.providerReady
             model: root.results
             clip: true
             cellWidth: root.cellWidth
             cellHeight: root.cellHeight
             boundsBehavior: Flickable.StopAtBounds
 
-            delegate: Item {
+            delegate: GifTile {
               required property int index
               required property var modelData
-              readonly property bool hasCursor: root.cursorActive && index === root.selectedIndex
-
               width: root.cellWidth
               height: root.cellHeight
-
-              Rectangle {
-                anchors.fill: parent
-                anchors.margins: Style.space(3)
-                radius: root.cornerRadius
-                color: Qt.alpha(root.foreground, 0.06)
-                border.width: parent.hasCursor ? Math.max(2, Style.space(3)) : 0
-                border.color: root.selectedBackground
-                clip: true
-
-                AnimatedImage {
-                  anchors.fill: parent
-                  anchors.margins: parent.border.width
-                  source: modelData.preview
-                  asynchronous: true
-                  cache: true
-                  fillMode: Image.PreserveAspectCrop
-                  playing: root.opened && status === AnimatedImage.Ready
-                }
-              }
-
-              MouseArea {
-                id: cellMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onPositionChanged: function(mouse) {
-                  if (!pointerGate.moved(cellMouse, mouse)) return
-                  root.cursorActive = true
-                  root.selectedIndex = index
-                }
-                onClicked: root.activateIndex(index)
-              }
+              source: modelData.preview
+              hasCursor: root.zone === "grid" && root.cursorActive && index === root.selectedIndex
+              dimmed: root.zone === "grid" && root.cursorActive
+              onHovered: { root.zone = "grid"; root.cursorActive = true; root.selectedIndex = index }
+              onActivated: root.activateItem(modelData)
             }
           }
 
@@ -368,7 +532,7 @@ Item {
             anchors.centerIn: parent
             width: parent.width - root.contentMargin * 2
             horizontalAlignment: Text.AlignHCenter
-            visible: root.providerReady && root.results.length === 0
+            visible: root.view === "main" && root.providerReady && root.results.length === 0
             opacity: 0.7
             font.pixelSize: Style.font.title
             text: root.loading ? strings.t("loading")
@@ -379,7 +543,7 @@ Item {
           // Setup guide for a source that isn't ready yet.
           Flickable {
             anchors.fill: parent
-            visible: root.statusLoaded && !root.providerReady
+            visible: root.view === "main" && root.statusLoaded && !root.providerReady
             contentHeight: guide.implicitHeight
             clip: true
 
@@ -395,7 +559,6 @@ Item {
                 color: root.selectedText
                 text: strings.t("setup.needsKey").arg(root.filterText).arg(GifModel.providerLabel(root.provider))
               }
-
               Label {
                 width: parent.width
                 font.pixelSize: Style.font.title
@@ -403,7 +566,6 @@ Item {
                 text: root.provider === "local" ? strings.t("setup.local.title") : strings.t("setup.title").arg(GifModel.providerLabel(root.provider))
               }
               Rectangle {
-                id: signupLink
                 width: Math.min(parent.width, linkText.implicitWidth + Style.spacing.md * 2)
                 height: linkText.implicitHeight + Style.spacing.controlPaddingY * 2
                 radius: root.cornerRadius
@@ -412,14 +574,12 @@ Item {
                 Label {
                   id: linkText
                   anchors.centerIn: parent
-                  width: Math.min(implicitWidth, parent.parent.width - Style.spacing.md * 2)
                   wrapMode: Text.NoWrap
-                  elide: Text.ElideRight
                   font.bold: true
                   color: linkMouse.containsMouse ? root.selectedText : root.foreground
-                  text: (root.provider === "giphy" ? strings.t("setup.open").arg("developers.giphy.com")
+                  text: root.provider === "giphy" ? strings.t("setup.open").arg("developers.giphy.com")
                     : root.provider === "klipy" ? strings.t("setup.open").arg("partner.klipy.com")
-                    : strings.t("setup.openFolder"))
+                    : strings.t("setup.openFolder")
                 }
 
                 MouseArea {
@@ -428,10 +588,7 @@ Item {
                   hoverEnabled: true
                   acceptedButtons: Qt.LeftButton | Qt.RightButton
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: function(mouse) {
-                    if (mouse.button === Qt.RightButton) { root.openSignup(true); root.notice = "copied" }
-                    else root.openSignup(false)
-                  }
+                  onClicked: function(mouse) { root.openSignup(root.provider, mouse.button === Qt.RightButton) }
                 }
               }
               Label {
@@ -454,7 +611,7 @@ Item {
               Label {
                 width: parent.width
                 visible: root.notice === "key-invalid"
-                color: Commons.Color.menu.selectedText
+                color: root.selectedText
                 font.bold: true
                 text: strings.t("setup.invalid")
               }
@@ -471,16 +628,75 @@ Item {
           width: parent.width
           height: root.footerHeight
           font.pixelSize: Style.font.caption
-          opacity: 0.6
+          opacity: root.notice === "key-saved" || root.notice === "key-invalid" || root.notice === "copied" ? 1 : 0.6
+          font.bold: opacity === 1
           wrapMode: Text.NoWrap
           elide: Text.ElideRight
           verticalAlignment: Text.AlignVCenter
-          text: strings.t("footer")
-            .arg(root.provider === "local" || root.status.mode === "file" ? strings.t("mode.file") : strings.t("mode.link"))
-            .arg(root.status.enter ? strings.t("on") : strings.t("off"))
-            + (root.provider === "local" ? "" : "  ·  Powered by " + GifModel.providerLabel(root.provider))
+          text: root.notice === "key-saved" ? strings.t("notice.keySaved")
+            : root.notice === "key-invalid" ? strings.t("setup.invalid")
+            : root.notice === "copied" ? strings.t("setup.copied")
+            : root.view === "settings" ? strings.t("settings.footer")
+            : strings.t("footer")
+                .arg(root.provider === "local" || root.status.mode === "file" ? strings.t("mode.file") : strings.t("mode.link"))
+              + (root.provider === "local" ? "" : "  ·  Powered by " + GifModel.providerLabel(root.provider))
         }
       }
     }
+  }
+
+  function handleSettingsKey(event, ctrl) {
+    var row = settingsView.currentRow()
+    if (event.key === Qt.Key_Escape) root.showSettings(false)
+    else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab) settingsView.move(-1)
+    else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab) settingsView.move(1)
+    else if (Util.readingKey(event) === Qt.Key_Left) settingsView.change(-1)
+    else if (Util.readingKey(event) === Qt.Key_Right) settingsView.change(1)
+    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) settingsView.activate()
+    else if (ctrl && event.key === Qt.Key_V && row.kind === "key") root.pasteKey(row.provider)
+    else if (ctrl && event.key === Qt.Key_O && (row.kind === "key" || row.kind === "folder")) root.openSignup(row.provider || "local", false)
+    else if (event.key === Qt.Key_Delete && row.kind === "key") root.removeKey(row.provider)
+    else return false
+    return true
+  }
+
+  function handleMainKey(event, ctrl) {
+    if (event.key === Qt.Key_Escape) {
+      if (root.filterText) root.setFilter("")
+      else root.dismiss()
+    } else if (event.key === Qt.Key_Tab) {
+      root.switchProvider(1)
+    } else if (event.key === Qt.Key_Backtab) {
+      root.switchProvider(-1)
+    } else if (ctrl && event.key === Qt.Key_L) {
+      root.setOption("mode", root.status.mode === "link" ? "file" : "link")
+      root.notice = ""
+    } else if (ctrl && event.key === Qt.Key_E) {
+      root.setOption("enter", !root.status.enter)
+    } else if (ctrl && event.key === Qt.Key_O && !root.providerReady) {
+      root.openSignup(root.provider, false)
+    } else if (ctrl && event.key === Qt.Key_C && !root.providerReady) {
+      root.openSignup(root.provider, true)
+    } else if (ctrl && event.key === Qt.Key_V && !root.providerReady && root.provider !== "local") {
+      root.pasteKey(root.provider)
+    } else if (Util.editsFilter(event, root.filterText)) {
+      root.setFilter(Util.editedFilter(event, root.filterText))
+    } else if (Util.readingKey(event) === Qt.Key_Left) {
+      root.moveSide(-1)
+    } else if (Util.readingKey(event) === Qt.Key_Right) {
+      root.moveSide(1)
+    } else if (event.key === Qt.Key_Up) {
+      root.moveUp()
+    } else if (event.key === Qt.Key_Down) {
+      root.moveDown()
+    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+      if (searchDelay.running) { searchDelay.stop(); root.search() }
+      else root.activateCurrent()
+    } else if (!ctrl && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
+      root.setFilter(root.filterText + event.text)
+    } else {
+      return false
+    }
+    return true
   }
 }

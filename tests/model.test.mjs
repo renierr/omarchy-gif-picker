@@ -34,3 +34,16 @@ assert.equal(M.firstReady(st("klipy", { giphy: false, klipy: false, local: true 
 assert.equal(M.firstReady(st("klipy", { giphy: true, klipy: true, local: true })), "klipy")
 assert.equal(M.firstReady(st("klipy", { giphy: false, klipy: false, local: false })), "")
 console.log("ok   firstReady")
+
+assert.equal(M.cycle(["a","b","c"], "c", 1), "a")
+assert.equal(M.cycle(["a","b","c"], "a", -1), "c")
+const rs = M.parseStatus(JSON.stringify({ showRecent: false, rating: "x", recent: [
+  { provider: "klipy", url: "https://a/1.gif", preview: "https://a/1s.gif", title: "<b>x</b>" },
+  { provider: "klipy", url: "https://a/2.gif", preview: "file:///etc/passwd" },
+  { provider: "local", url: "/home/u/a.gif", preview: "file:///home/u/a.gif" },
+  { provider: "evil", url: "https://a/3.gif", preview: "https://a/3.gif" },
+] }))
+assert.equal(rs.showRecent, false)
+assert.equal(rs.rating, "pg-13")
+assert.equal(JSON.stringify(rs.recent.map(r => r.url)), JSON.stringify(["https://a/1.gif", "/home/u/a.gif"]))
+console.log("ok   settings + recent model")
