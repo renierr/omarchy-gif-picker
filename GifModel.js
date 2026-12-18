@@ -1,0 +1,69 @@
+.pragma library
+
+// Pure helpers for Gifs.qml, kept QML-free so tests/model.test.mjs can run them.
+
+var PROVIDERS = ["giphy", "klipy", "local"]
+var MAX_ITEMS = 200
+
+function nextProvider(current, delta) {
+  var i = PROVIDERS.indexOf(current)
+  if (i < 0) i = 0
+  return PROVIDERS[(i + (delta || 1) + PROVIDERS.length) % PROVIDERS.length]
+}
+
+function providerLabel(p) {
+  return p === "giphy" ? "GIPHY" : p === "klipy" ? "KLIPY" : "Local"
+}
+
+function safeUrl(u, allowFile) {
+  if (typeof u !== "string" || u.length > 2000) return ""
+  if (/[\s"<>]/.test(u)) return ""
+  if (u.indexOf("https://") === 0) return u
+  if (allowFile && u.indexOf("file:///") === 0) return u
+  return ""
+}
+
+// Parses the backend's search output. Anything malformed becomes an empty,
+// errored result instead of reaching the view.
+function parseResults(raw) {
+  var out = { query: "", provider: "", error: "", items: [] }
+  var data
+  try { data = JSON.parse(raw) } catch (e) { out.error = "request-failed"; return out }
+  if (!data || typeof data !== "object") { out.error = "request-failed"; return out }
+  out.query = typeof data.query === "string" ? data.query.slice(0, 100) : ""
+  out.provider = PROVIDERS.indexOf(data.provider) >= 0 ? data.provider : ""
+  out.error = typeof data.error === "string" ? data.error.slice(0, 40) : ""
+  var items = Array.isArray(data.items) ? data.items : []
+  var isLocal = out.provider === "local"
+  for (var i = 0; i < items.length && out.items.length < MAX_ITEMS; i++) {
+    var it = items[i]
+    if (!it || typeof it !== "object") continue
+    var preview = safeUrl(it.preview, isLocal)
+    var url = typeof it.url === "string" ? it.url : ""
+    url = isLocal ? (url.charAt(0) === "/" && url.length < 2000 ? url : "") : safeUrl(url, false)
+    if (!preview || !url) continue
+    out.items.push({
+      id: String(it.id || "").slice(0, 2000),
+      title: typeof it.title === "string" ? it.title.slice(0, 120) : "",
+      preview: preview,
+      url: url
+    })
+  }
+  return out
+}
+
+function parseStatus(raw) {
+  var s = { provider: "giphy", mode: "link", enter: true, localDir: "", ready: { giphy: false, klipy: false, local: false } }
+  var data
+  try { data = JSON.parse(raw) } catch (e) { return s }
+  if (!data || typeof data !== "object") return s
+  if (PROVIDERS.indexOf(data.provider) >= 0) s.provider = data.provider
+  if (data.mode === "file" || data.mode === "link") s.mode = data.mode
+  s.enter = data.enter !== false
+  if (typeof data.localDir === "string") s.localDir = data.localDir.slice(0, 500)
+  if (data.ready && typeof data.ready === "object")
+    for (var i = 0; i < PROVIDERS.length; i++) s.ready[PROVIDERS[i]] = data.ready[PROVIDERS[i]] === true
+  return s
+}
+
+if (typeof module !== "undefined") module.exports = { nextProvider: nextProvider, providerLabel: providerLabel, safeUrl: safeUrl, parseResults: parseResults, parseStatus: parseStatus }

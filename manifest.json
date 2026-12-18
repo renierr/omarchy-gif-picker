@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "cody.gifs",
+  "name": "GIFs",
+  "version": "0.1.0",
+  "author": "cody",
+  "description": "Search GIPHY, KLIPY or a local folder and send a GIF to any app",
+  "kinds": [
+    "overlay"
+  ],
+  "entryPoints": {
+    "overlay": "Gifs.qml"
+  }
+}

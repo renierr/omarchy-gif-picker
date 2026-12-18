@@ -1,0 +1,19 @@
+{
+  "search": "%1-GIFs suchen…",
+  "loading": "Lädt…",
+  "error": "GIF-Dienst nicht erreichbar. Key oder Verbindung prüfen.",
+  "noMatches": "Keine GIFs für „%1“",
+  "setup.title": "%1 verbinden",
+  "setup.giphy": "1. developers.giphy.com öffnen und anmelden.\n2. App anlegen, „API“ wählen (nicht SDK) und den API-Key kopieren.\n3. Hierher zurück und Strg+V drücken. Der Key wird aus der Zwischenablage gelesen und gespeichert.\n\nDer kostenlose Beta-Key erlaubt etwa 100 Suchen pro Stunde.",
+  "setup.klipy": "1. partner.klipy.com öffnen und anmelden.\n2. Unter „API Keys“ einen Key erstellen und kopieren.\n3. Hierher zurück und Strg+V drücken. Der Key wird aus der Zwischenablage gelesen und gespeichert.\n\nDer kostenlose Test-Key erlaubt 100 Suchen pro Stunde.",
+  "setup.terminal": "Oder im Terminal: gif-picker key %1 <KEY>",
+  "setup.invalid": "In der Zwischenablage ist kein gültiger API-Key.",
+  "setup.local.title": "Eigene GIFs",
+  "setup.local": "Lege .gif-Dateien in %1 (Unterordner gehen auch). Gesucht wird nach Dateinamen.",
+  "setup.other": "Tab wechselt zwischen GIPHY, KLIPY und deinem eigenen Ordner.",
+  "footer": "Tab Quelle  ·  Strg+L senden als: %1  ·  Strg+E direkt senden: %2",
+  "mode.link": "Link",
+  "mode.file": "Datei",
+  "on": "an",
+  "off": "aus"
+}

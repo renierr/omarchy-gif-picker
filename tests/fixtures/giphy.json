@@ -1,0 +1,6 @@
+{"data":[
+ {"id":"ok1","title":"Happy Dance","images":{"fixed_width_small":{"url":"https://media.giphy.com/media/ok1/100w.gif"},"downsized":{"url":"https://media.giphy.com/media/ok1/giphy-downsized.gif"}}},
+ {"id":"bad1","title":"<img src=\"https://evil.invalid/x\">","images":{"fixed_width_small":{"url":"http://insecure.invalid/a.gif"},"downsized":{"url":"https://media.giphy.com/x.gif"}}},
+ {"id":"bad2","title":"x","images":{"fixed_width_small":{"url":"https://a.invalid/a.gif\" ; rm -rf ~"},"downsized":{"url":"https://a.invalid/b.gif"}}},
+ {"id":"ok2","title":"Markup <b>title</b>","images":{"fixed_width_downsampled":{"url":"https://media.giphy.com/media/ok2/200w_d.gif"},"original":{"url":"https://media.giphy.com/media/ok2/giphy.gif"}}}
+]}
