@@ -5,7 +5,7 @@ Ein Overlay für die Omarchy-Shell: GIFs suchen (GIPHY, KLIPY oder eigener Ordne
 ## Installieren
 
 ```bash
-omarchy plugin add https://github.com/<you>/omarchy-gif-picker --enable
+omarchy plugin add https://github.com/renierr/omarchy-gif-picker --enable
 ln -s ~/.config/omarchy/plugins/cody.gifs/bin/gif-picker ~/.local/bin/gif-picker   # optional, für die CLI
 ```
 
