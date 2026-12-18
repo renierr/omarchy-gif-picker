@@ -3,7 +3,7 @@
 #
 #   gif-picker status                       JSON: provider, mode, enter, which sources are ready
 #   gif-picker search [query]               JSON: {query, provider, items:[{id,title,preview,url}]}
-#   gif-picker insert <url-or-path> [provider preview title]
+#   gif-picker insert [--swap] <url-or-path> [provider preview title]
 #                                           Send the GIF to the focused window and remember it
 #   gif-picker set <provider|mode|enter|rating|locale|showRecent|localDir> <value>
 #   gif-picker key <giphy|klipy> <key>      Store an API key
@@ -208,9 +208,15 @@ copy_file() {
 }
 
 insert() {
-  local target=${1:-} mode file
-  [[ -n $target ]] || die "insert needs a URL or path"
+  local mode file
   mode=$(cfg mode)
+  # --swap sends the other way than configured (Shift+Enter in the overlay).
+  if [[ ${1:-} == --swap ]]; then
+    shift
+    [[ $mode == link ]] && mode=file || mode=link
+  fi
+  local target=${1:-}
+  [[ -n $target ]] || die "insert needs a URL or path"
   [[ $(cfg showRecent) == false ]] || recent_add "$target" "${2:-}" "${3:-}" "${4:-}"
 
   if [[ $target == /* ]]; then

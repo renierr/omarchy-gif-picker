@@ -35,7 +35,8 @@ Die Keys liegen in `~/.config/gif-picker/config.json` (Rechte 600).
 |-------|--------|
 | Tippen | suchen (leer = Trends der Quelle) |
 | Pfeiltasten, Maus | auswählen; ↑ aus der ersten Reihe springt in „Zuletzt verwendet“ |
-| Enter / Klick | GIF senden |
+| Enter / Klick | GIF senden (wie eingestellt: Link oder Datei) |
+| Shift+Enter / Shift+Klick | GIF auf die andere Art senden (Link ↔ Datei) |
 | Tab / Shift+Tab | Quelle wechseln: GIPHY → KLIPY → Lokal |
 | Strg+L | senden als **Link** oder **Datei** |
 | Strg+E | nach dem Einfügen automatisch abschicken (an/aus) |

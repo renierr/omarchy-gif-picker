@@ -241,15 +241,18 @@ Item {
     } else select(delta)
   }
 
-  function activateItem(item) {
+  // swap: send the other way than configured (Shift+Enter, Shift+click).
+  function activateItem(item, swap) {
     if (!item) return
     root.dismiss()
-    Quickshell.execDetached([root.backend, "insert", item.url, item.provider || root.provider, item.preview, item.title || ""])
+    var args = [root.backend, "insert"]
+    if (swap) args.push("--swap")
+    Quickshell.execDetached(args.concat([item.url, item.provider || root.provider, item.preview, item.title || ""]))
   }
 
-  function activateCurrent() {
-    if (root.zone === "recent") activateItem(root.recent[root.recentIndex])
-    else if (root.cursorActive) activateItem(root.results[root.selectedIndex])
+  function activateCurrent(swap) {
+    if (root.zone === "recent") activateItem(root.recent[root.recentIndex], swap)
+    else if (root.cursorActive) activateItem(root.results[root.selectedIndex], swap)
   }
 
   Timer {
@@ -296,7 +299,7 @@ Item {
     property bool hasCursor: false
     property bool dimmed: false
     signal hovered()
-    signal activated()
+    signal activated(bool swap)
 
     readonly property int frame: Math.max(3, Style.space(5))
 
@@ -338,7 +341,7 @@ Item {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onPositionChanged: function(mouse) { if (pointerGate.moved(tileMouse, mouse)) tile.hovered() }
-      onClicked: tile.activated()
+      onClicked: function(mouse) { tile.activated((mouse.modifiers & Qt.ShiftModifier) !== 0) }
     }
   }
 
@@ -478,7 +481,7 @@ Item {
               hasCursor: root.zone === "recent" && index === root.recentIndex
               dimmed: root.zone === "recent"
               onHovered: { root.zone = "recent"; root.recentIndex = index }
-              onActivated: root.activateItem(modelData)
+              onActivated: function(swap) { root.activateItem(modelData, swap) }
             }
 
             WheelHandler {
@@ -523,7 +526,7 @@ Item {
               hasCursor: root.zone === "grid" && root.cursorActive && index === root.selectedIndex
               dimmed: root.zone === "grid" && root.cursorActive
               onHovered: { root.zone = "grid"; root.cursorActive = true; root.selectedIndex = index }
-              onActivated: root.activateItem(modelData)
+              onActivated: function(swap) { root.activateItem(modelData, swap) }
             }
           }
 
@@ -637,8 +640,10 @@ Item {
             : root.notice === "key-invalid" ? strings.t("setup.invalid")
             : root.notice === "copied" ? strings.t("setup.copied")
             : root.view === "settings" ? strings.t("settings.footer")
+            : root.provider === "local" ? strings.t("footer.local")
             : strings.t("footer")
-                .arg(root.provider === "local" || root.status.mode === "file" ? strings.t("mode.file") : strings.t("mode.link"))
+                .arg(strings.t("mode." + root.status.mode))
+                .arg(strings.t(root.status.mode === "link" ? "mode.file" : "mode.link"))
               + (root.provider === "local" ? "" : "  ·  Powered by " + GifModel.providerLabel(root.provider))
         }
       }
@@ -691,7 +696,7 @@ Item {
       root.moveDown()
     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
       if (searchDelay.running) { searchDelay.stop(); root.search() }
-      else root.activateCurrent()
+      else root.activateCurrent((event.modifiers & Qt.ShiftModifier) !== 0)
     } else if (!ctrl && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
       root.setFilter(root.filterText + event.text)
     } else {

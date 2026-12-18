@@ -5,11 +5,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME=$tmp/cfg XDG_CACHE_HOME=$tmp/cache
 mkdir -p "$tmp/bin"
-# Fake curl: prints the fixture named in $FIXTURE and records the request config.
+# Fake curl: prints (or with -o writes) the fixture named in $FIXTURE and
+# records the request config from stdin plus its arguments.
 cat > "$tmp/bin/curl" <<'SH'
 #!/bin/bash
-cat > "$CURL_LOG"
-cat "$FIXTURE"
+out=""; args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do [[ ${args[i]} == -o ]] && out=${args[i+1]}; done
+if [[ " $* " == *" -K - "* ]]; then cat > "$CURL_LOG"; else printf '%s\n' "$*" > "$CURL_LOG"; fi
+if [[ -n $out ]]; then cat "$FIXTURE" > "$out"; else cat "$FIXTURE"; fi
 SH
 chmod +x "$tmp/bin/curl"
 # No-op clipboard and keyboard so insert never types into the real desktop.
@@ -57,6 +60,14 @@ check "recent remove" '[[ $("$gp" recent | jq -c "[.[].url]") == "[\"$u1\"]" ]]'
 "$gp" set showRecent false; "$gp" insert "$u2" klipy https://static.klipy.com/b-sm.gif B
 check "showRecent=false stops recording" '[[ $("$gp" recent | jq length) == 1 ]]'
 "$gp" recent clear
+# --swap flips the configured mode: link -> file downloads (fake curl writes the fixture).
+"$gp" set mode link
+printf 'GIF89a' > "$tmp/fake.gif"
+FIXTURE=$tmp/fake.gif "$gp" insert --swap https://static.klipy.com/swap.gif klipy https://static.klipy.com/s.gif S 2>/dev/null
+check "insert --swap sends link mode as file" 'grep -q "swap.gif" "$CURL_LOG" && ls "$XDG_CACHE_HOME/gif-picker/"*.gif >/dev/null 2>&1'
+: > "$CURL_LOG"
+"$gp" insert https://static.klipy.com/plain.gif klipy https://static.klipy.com/s.gif P
+check "insert without --swap keeps link (no download)" '! grep -q "plain.gif" "$CURL_LOG"'
 check "recent clear" '[[ $("$gp" recent) == "[]" ]]'
 "$gp" key-remove klipy
 check "key-remove" '[[ $("$gp" status | jq .keys.klipy) == false ]]'

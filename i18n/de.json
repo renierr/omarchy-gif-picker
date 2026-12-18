@@ -11,7 +11,7 @@
   "setup.local.title": "Eigene GIFs",
   "setup.local": "Lege .gif-Dateien in %1 (Unterordner gehen auch). Gesucht wird nach Dateinamen.",
   "setup.other": "Tab wechselt zwischen GIPHY, KLIPY und deinem eigenen Ordner.",
-  "footer": "Tab Quelle  ·  Strg+L senden als: %1  ·  Strg+, Einstellungen",
+  "footer": "Enter sendet als %1  ·  Shift+Enter als %2  ·  Strg+L umstellen  ·  Tab Quelle  ·  Strg+, Einstellungen",
   "mode.link": "Link",
   "mode.file": "Datei",
   "on": "an",
@@ -51,5 +51,6 @@
   "key.get": "Key holen ↗",
   "key.remove": "Entfernen",
   "folder.open": "Öffnen ↗",
-  "notice.keySaved": "Key gespeichert."
+  "notice.keySaved": "Key gespeichert.",
+  "footer.local": "Enter sendet als Datei  ·  Tab Quelle  ·  Strg+, Einstellungen"
 }
