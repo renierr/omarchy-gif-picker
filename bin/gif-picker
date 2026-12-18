@@ -7,6 +7,7 @@
 #   gif-picker set <provider|mode|enter|localDir|rating> <value>
 #   gif-picker key <giphy|klipy> <key>      Store an API key
 #   gif-picker key-from-clipboard <giphy|klipy>
+#   gif-picker signup <giphy|klipy|local> [--copy]  Open (or copy) where to get a key / the GIF folder
 #   gif-picker open                         Toggle the overlay
 #
 # Untrusted data (API responses, queries, clipboard) never reaches a shell
@@ -231,6 +232,22 @@ set_key() {
   echo "Saved $provider key."
 }
 
+signup() {
+  local provider=${1:-} target
+  case $provider in
+    giphy) target="https://developers.giphy.com/dashboard/" ;;
+    klipy) target="https://partner.klipy.com/" ;;
+    local) target=$(local_dir); mkdir -p -- "$target" ;;
+    *) die "signup: giphy|klipy|local" ;;
+  esac
+  if [[ ${2:-} == --copy ]]; then
+    printf '%s' "$target" | wl-copy --type text/plain
+    omarchy-notification-send "GIF" "Copied: $target" 2>/dev/null || true
+  else
+    xdg-open "$target" >/dev/null 2>&1 &
+  fi
+}
+
 ensure_config
 cmd=${1:-}; shift || true
 case $cmd in
@@ -240,6 +257,7 @@ case $cmd in
   set) set_value "${1:-}" "${2:-}" ;;
   key) set_key "${1:-}" "${2:-}" ;;
   key-from-clipboard) set_key "${1:-}" "$(wl-paste --no-newline 2>/dev/null | head -c 200)" ;;
+  signup) signup "${1:-}" "${2:-}" ;;
   open) omarchy-shell shell toggle cody.gifs ;;
   *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; [[ -z $cmd ]] || exit 1 ;;
 esac

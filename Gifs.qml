@@ -147,6 +147,15 @@ Item {
     resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
   }
 
+  // Opens (or copies) the page where the current source's key is made, or
+  // the local GIF folder. The targets are fixed in bin/gif-picker.
+  function openSignup(copy) {
+    var args = ["signup", root.provider]
+    if (copy) args.push("--copy")
+    else root.dismiss()
+    Quickshell.execDetached([root.backend].concat(args))
+  }
+
   function activateIndex(index) {
     if (index < 0 || index >= root.results.length) return
     var url = root.results[index].url
@@ -232,6 +241,11 @@ Item {
             root.setOption("mode", root.status.mode === "link" ? "file" : "link")
           } else if (ctrl && event.key === Qt.Key_E) {
             root.setOption("enter", !root.status.enter)
+          } else if (ctrl && event.key === Qt.Key_O && !root.providerReady) {
+            root.openSignup(false)
+          } else if (ctrl && event.key === Qt.Key_C && !root.providerReady) {
+            root.openSignup(true)
+            root.notice = "copied"
           } else if (ctrl && event.key === Qt.Key_V && !root.providerReady && root.provider !== "local") {
             root.notice = "saving-key"
             root.run(setProc, ["key-from-clipboard", root.provider])
@@ -387,6 +401,43 @@ Item {
                 font.pixelSize: Style.font.title
                 font.bold: true
                 text: root.provider === "local" ? strings.t("setup.local.title") : strings.t("setup.title").arg(GifModel.providerLabel(root.provider))
+              }
+              Rectangle {
+                id: signupLink
+                width: Math.min(parent.width, linkText.implicitWidth + Style.spacing.md * 2)
+                height: linkText.implicitHeight + Style.spacing.controlPaddingY * 2
+                radius: root.cornerRadius
+                color: linkMouse.containsMouse ? root.selectedBackground : Qt.alpha(root.selectedBackground, 0.25)
+
+                Label {
+                  id: linkText
+                  anchors.centerIn: parent
+                  width: Math.min(implicitWidth, parent.parent.width - Style.spacing.md * 2)
+                  wrapMode: Text.NoWrap
+                  elide: Text.ElideRight
+                  font.bold: true
+                  color: linkMouse.containsMouse ? root.selectedText : root.foreground
+                  text: (root.provider === "giphy" ? strings.t("setup.open").arg("developers.giphy.com")
+                    : root.provider === "klipy" ? strings.t("setup.open").arg("partner.klipy.com")
+                    : strings.t("setup.openFolder"))
+                }
+
+                MouseArea {
+                  id: linkMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  acceptedButtons: Qt.LeftButton | Qt.RightButton
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: function(mouse) {
+                    if (mouse.button === Qt.RightButton) { root.openSignup(true); root.notice = "copied" }
+                    else root.openSignup(false)
+                  }
+                }
+              }
+              Label {
+                width: parent.width
+                opacity: 0.6
+                text: root.notice === "copied" ? strings.t("setup.copied") : strings.t("setup.linkHint")
               }
               Label {
                 width: parent.width

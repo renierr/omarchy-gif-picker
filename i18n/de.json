@@ -4,8 +4,8 @@
   "error": "GIF-Dienst nicht erreichbar. Key oder Verbindung prüfen.",
   "noMatches": "Keine GIFs für „%1“",
   "setup.title": "%1 verbinden",
-  "setup.giphy": "1. developers.giphy.com öffnen und anmelden.\n2. App anlegen, „API“ wählen (nicht SDK) und den API-Key kopieren.\n3. Hierher zurück und Strg+V drücken. Der Key wird aus der Zwischenablage gelesen und gespeichert.\n\nDer kostenlose Beta-Key erlaubt etwa 100 Suchen pro Stunde.",
-  "setup.klipy": "1. partner.klipy.com öffnen und anmelden.\n2. Unter „API Keys“ einen Key erstellen und kopieren.\n3. Hierher zurück und Strg+V drücken. Der Key wird aus der Zwischenablage gelesen und gespeichert.\n\nDer kostenlose Test-Key erlaubt 100 Suchen pro Stunde.",
+  "setup.giphy": "1. Die Seite oben öffnen und anmelden.\n2. App anlegen, „API“ wählen (nicht SDK) und den API-Key kopieren.\n3. Hierher zurück (Super+Strg+G) und Strg+V drücken. Der Key wird aus der Zwischenablage gelesen und gespeichert.\n\nDer kostenlose Beta-Key erlaubt etwa 100 Suchen pro Stunde.",
+  "setup.klipy": "1. Die Seite oben öffnen und anmelden.\n2. Unter „API Keys“ einen Key erstellen und kopieren.\n3. Hierher zurück (Super+Strg+G) und Strg+V drücken. Der Key wird aus der Zwischenablage gelesen und gespeichert.\n\nDer kostenlose Test-Key erlaubt 100 Suchen pro Stunde.",
   "setup.terminal": "Oder im Terminal: gif-picker key %1 <KEY>",
   "setup.invalid": "In der Zwischenablage ist kein gültiger API-Key.",
   "setup.local.title": "Eigene GIFs",
@@ -16,5 +16,9 @@
   "mode.file": "Datei",
   "on": "an",
   "off": "aus",
-  "setup.needsKey": "Für die Suche nach „%1“ fehlt noch ein %2-Key. Unten einrichten oder mit Tab eine andere Quelle wählen."
+  "setup.needsKey": "Für die Suche nach „%1“ fehlt noch ein %2-Key. Unten einrichten oder mit Tab eine andere Quelle wählen.",
+  "setup.open": "%1 öffnen  ↗",
+  "setup.openFolder": "GIF-Ordner öffnen  ↗",
+  "setup.linkHint": "Klick oder Strg+O öffnet, Rechtsklick oder Strg+C kopiert den Link.",
+  "setup.copied": "In die Zwischenablage kopiert."
 }

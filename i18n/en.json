@@ -4,8 +4,8 @@
   "error": "Couldn't reach the GIF service. Check the key or your connection.",
   "noMatches": "No GIFs for “%1”",
   "setup.title": "Connect %1",
-  "setup.giphy": "1. Open developers.giphy.com and sign in.\n2. Create an app, choose “API” (not SDK), and copy the API key.\n3. Come back here and press Ctrl+V. The key is read from the clipboard and saved.\n\nThe free beta key allows about 100 searches an hour.",
-  "setup.klipy": "1. Open partner.klipy.com and sign in.\n2. Under “API Keys”, create a key and copy it.\n3. Come back here and press Ctrl+V. The key is read from the clipboard and saved.\n\nThe free test key allows 100 searches an hour.",
+  "setup.giphy": "1. Open the page above and sign in.\n2. Create an app, choose “API” (not SDK), and copy the API key.\n3. Come back here (Super+Ctrl+G) and press Ctrl+V. The key is read from the clipboard and saved.\n\nThe free beta key allows about 100 searches an hour.",
+  "setup.klipy": "1. Open the page above and sign in.\n2. Under “API Keys”, create a key and copy it.\n3. Come back here (Super+Ctrl+G) and press Ctrl+V. The key is read from the clipboard and saved.\n\nThe free test key allows 100 searches an hour.",
   "setup.terminal": "Or in a terminal: gif-picker key %1 <KEY>",
   "setup.invalid": "The clipboard doesn't contain a valid API key.",
   "setup.local.title": "Your own GIFs",
@@ -16,5 +16,9 @@
   "mode.file": "file",
   "on": "on",
   "off": "off",
-  "setup.needsKey": "Searching for “%1” needs a %2 key first. Set one up below, or press Tab for another source."
+  "setup.needsKey": "Searching for “%1” needs a %2 key first. Set one up below, or press Tab for another source.",
+  "setup.open": "Open %1  ↗",
+  "setup.openFolder": "Open GIF folder  ↗",
+  "setup.linkHint": "Click or Ctrl+O opens it, right-click or Ctrl+C copies it.",
+  "setup.copied": "Copied to the clipboard."
 }

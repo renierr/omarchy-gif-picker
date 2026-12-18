@@ -18,7 +18,7 @@ hl.layer_rule({ match = { namespace = "^cody-gifs$" }, no_anim = true, animation
 
 ## API-Key (einmalig)
 
-Ohne Key zeigt das Overlay eine Kurzanleitung. Du kopierst den Key, öffnest das Overlay und drückst **Strg+V**. Der Key wird aus der Zwischenablage gelesen und gespeichert.
+Ohne Key zeigt das Overlay eine Kurzanleitung mit einem Link zur Seite, auf der es den Key gibt: Klick oder **Strg+O** öffnet sie, Rechtsklick oder **Strg+C** kopiert den Link. Danach den Key kopieren, das Overlay wieder öffnen und **Strg+V** drücken. Der Key wird aus der Zwischenablage gelesen und gespeichert.
 
 | Quelle | Key holen | Limit (kostenlos) |
 |--------|-----------|-------------------|
