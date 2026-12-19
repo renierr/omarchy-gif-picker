@@ -5,12 +5,14 @@
 var PROVIDERS = ["giphy", "klipy", "local"]
 var MAX_ITEMS = 200
 var MODES = ["link", "file"]
+var KINDS = ["gifs", "stickers"]
 var RATINGS = ["g", "pg", "pg-13", "r"]
 
 // Rows of the settings page, in display order. `kind` decides how a row
 // reacts to Left/Right/Enter; `options` lists the values a choice cycles.
 var SETTINGS = [
   { key: "provider", kind: "choice", options: PROVIDERS },
+  { key: "kind", kind: "choice", options: KINDS },
   { key: "mode", kind: "choice", options: MODES },
   { key: "enter", kind: "toggle" },
   { key: "rating", kind: "choice", options: RATINGS },
@@ -18,8 +20,16 @@ var SETTINGS = [
   { key: "giphyKey", kind: "key", provider: "giphy" },
   { key: "klipyKey", kind: "key", provider: "klipy" },
   { key: "localDir", kind: "folder" },
+  { key: "clearFavorites", kind: "action" },
   { key: "clearRecent", kind: "action" }
 ]
+
+// url -> true, for marking favorited tiles.
+function urlSet(items) {
+  var set = {}
+  for (var i = 0; i < (items || []).length; i++) set[items[i].url] = true
+  return set
+}
 
 // The value a choice row moves to, wrapping around.
 function cycle(options, current, delta) {
@@ -57,12 +67,13 @@ function safeUrl(u, allowFile) {
 // Parses the backend's search output. Anything malformed becomes an empty,
 // errored result instead of reaching the view.
 function parseResults(raw) {
-  var out = { query: "", provider: "", error: "", items: [] }
+  var out = { query: "", provider: "", kind: "gifs", error: "", items: [] }
   var data
   try { data = JSON.parse(raw) } catch (e) { out.error = "request-failed"; return out }
   if (!data || typeof data !== "object") { out.error = "request-failed"; return out }
   out.query = typeof data.query === "string" ? data.query.slice(0, 100) : ""
   out.provider = PROVIDERS.indexOf(data.provider) >= 0 ? data.provider : ""
+  out.kind = data.kind === "stickers" ? "stickers" : "gifs"
   out.error = typeof data.error === "string" ? data.error.slice(0, 40) : ""
   var items = Array.isArray(data.items) ? data.items : []
   var isLocal = out.provider === "local"
@@ -102,7 +113,8 @@ function parseRecent(list) {
 
 function parseStatus(raw) {
   var s = { provider: "giphy", mode: "link", enter: true, rating: "pg-13", locale: "en", showRecent: true, localDir: "",
-            keys: { giphy: false, klipy: false }, ready: { giphy: false, klipy: false, local: false }, recent: [] }
+            kind: "gifs", keys: { giphy: false, klipy: false }, ready: { giphy: false, klipy: false, local: false },
+            recent: [], favorites: [] }
   var data
   try { data = JSON.parse(raw) } catch (e) { return s }
   if (!data || typeof data !== "object") return s
@@ -114,10 +126,12 @@ function parseStatus(raw) {
   if (typeof data.locale === "string" && /^[a-z]{2}$/.test(data.locale)) s.locale = data.locale
   if (data.keys && typeof data.keys === "object") { s.keys.giphy = data.keys.giphy === true; s.keys.klipy = data.keys.klipy === true }
   s.recent = parseRecent(data.recent)
+  s.favorites = parseRecent(data.favorites)
+  s.kind = data.kind === "stickers" ? "stickers" : "gifs"
   if (typeof data.localDir === "string") s.localDir = data.localDir.slice(0, 500)
   if (data.ready && typeof data.ready === "object")
     for (var i = 0; i < PROVIDERS.length; i++) s.ready[PROVIDERS[i]] = data.ready[PROVIDERS[i]] === true
   return s
 }
 
-if (typeof module !== "undefined") module.exports = { SETTINGS: SETTINGS, cycle: cycle, parseRecent: parseRecent, nextProvider: nextProvider, firstReady: firstReady, providerLabel: providerLabel, safeUrl: safeUrl, parseResults: parseResults, parseStatus: parseStatus }
+if (typeof module !== "undefined") module.exports = { SETTINGS: SETTINGS, urlSet: urlSet, cycle: cycle, parseRecent: parseRecent, nextProvider: nextProvider, firstReady: firstReady, providerLabel: providerLabel, safeUrl: safeUrl, parseResults: parseResults, parseStatus: parseStatus }

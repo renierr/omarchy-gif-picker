@@ -69,6 +69,27 @@ check "insert --swap sends link mode as file" 'grep -q "swap.gif" "$CURL_LOG" &&
 "$gp" insert https://static.klipy.com/plain.gif klipy https://static.klipy.com/s.gif P
 check "insert without --swap keeps link (no download)" '! grep -q "plain.gif" "$CURL_LOG"'
 check "recent clear" '[[ $("$gp" recent) == "[]" ]]'
+"$gp" set kind stickers
+FIXTURE=$here/fixtures/klipy.json "$gp" search cat >/dev/null
+check "klipy stickers endpoint" 'grep -q "/api/v1/klipyKEY1234567/stickers/search" "$CURL_LOG"'
+FIXTURE=$here/fixtures/klipy.json "$gp" search "" >/dev/null
+check "klipy stickers trending" 'grep -q "/stickers/trending" "$CURL_LOG"'
+check "search reports kind" '[[ $(FIXTURE=$here/fixtures/klipy.json "$gp" search x | jq -r .kind) == stickers ]]'
+"$gp" set kind gifs
+check "kind rejects junk" '! "$gp" set kind memes 2>/dev/null'
+
+f1=https://static.klipy.com/f1.gif; f2=https://static.klipy.com/f2.gif
+"$gp" fav toggle "$f1" klipy https://static.klipy.com/f1s.gif "F1"
+"$gp" fav toggle "$f2" klipy https://static.klipy.com/f2s.gif "F2"
+check "fav: newest first" '[[ $("$gp" fav | jq -c "[.[].title]") == "[\"F2\",\"F1\"]" ]]'
+"$gp" fav toggle "$f1" klipy https://static.klipy.com/f1s.gif "F1"
+check "fav: toggle removes" '[[ $("$gp" fav | jq -c "[.[].title]") == "[\"F2\"]" ]]'
+check "fav: rejects unsafe preview" '! "$gp" fav toggle "$f1" klipy "javascript:x" X 2>/dev/null'
+check "fav: rejects missing local file" '! "$gp" fav toggle /nope/x.gif local "" X 2>/dev/null'
+check "status carries favorites" '[[ $("$gp" status | jq ".favorites | length") == 1 ]]'
+"$gp" fav clear
+check "fav clear" '[[ $("$gp" fav) == "[]" ]]'
+
 "$gp" key-remove klipy
 check "key-remove" '[[ $("$gp" status | jq .keys.klipy) == false ]]'
 

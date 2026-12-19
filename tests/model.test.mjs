@@ -47,3 +47,13 @@ assert.equal(rs.showRecent, false)
 assert.equal(rs.rating, "pg-13")
 assert.equal(JSON.stringify(rs.recent.map(r => r.url)), JSON.stringify(["https://a/1.gif", "/home/u/a.gif"]))
 console.log("ok   settings + recent model")
+
+const fs = M.parseStatus(JSON.stringify({ kind: "stickers", favorites: [
+  { provider: "giphy", url: "https://a/f.gif", preview: "https://a/fs.gif", title: "F" },
+  { provider: "giphy", url: "https://a/g.gif", preview: "data:x" } ] }))
+assert.equal(fs.kind, "stickers")
+assert.equal(fs.favorites.length, 1)
+assert.equal(M.parseStatus(JSON.stringify({ kind: "memes" })).kind, "gifs")
+assert.equal(M.urlSet(fs.favorites)["https://a/f.gif"], true)
+assert.equal(M.parseResults(JSON.stringify({ provider: "klipy", kind: "stickers", items: [] })).kind, "stickers")
+console.log("ok   favorites + kind model")

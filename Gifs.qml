@@ -20,10 +20,11 @@ Item {
 
   property bool opened: false
   property string view: "main"          // "main" or "settings"
-  property string zone: "grid"          // where the keyboard cursor is: "recent" or "grid"
+  property string zone: "grid"          // where the keyboard cursor is: "fav", "recent" or "grid"
   property string filterText: ""
   property int selectedIndex: 0
   property int recentIndex: 0
+  property int favIndex: 0
   property bool cursorActive: false
   property var results: []
   property bool loading: false
@@ -37,6 +38,11 @@ Item {
   readonly property bool providerReady: status.ready[provider] === true
   readonly property var recent: status.recent
   readonly property bool recentVisible: view === "main" && status.showRecent && filterText === "" && recent.length > 0
+  readonly property var favorites: status.favorites
+  readonly property var favoriteSet: GifModel.urlSet(favorites)
+  readonly property bool favVisible: view === "main" && filterText === "" && favorites.length > 0
+  // Local folders have no stickers, so they always search GIFs.
+  readonly property string kind: provider === "local" ? "gifs" : status.kind
 
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
@@ -69,6 +75,7 @@ Item {
   function optionLabel(key, value) {
     if (key === "provider") return GifModel.providerLabel(value)
     if (key === "mode") return strings.t("mode." + value)
+    if (key === "kind") return strings.t("kind." + value)
     return String(value).toUpperCase()
   }
 
@@ -81,6 +88,7 @@ Item {
     root.filterText = ""
     root.selectedIndex = 0
     root.recentIndex = 0
+    root.favIndex = 0
     root.cursorActive = false
     root.notice = ""
     root.pickReadySource = true
@@ -124,11 +132,12 @@ Item {
   function onStatus(raw) {
     var next = GifModel.parseStatus(raw)
     var providerChanged = root.status.provider !== next.provider
-    var searchChanged = providerChanged || root.status.rating !== next.rating
+    var searchChanged = providerChanged || root.status.rating !== next.rating || root.status.kind !== next.kind
     root.status = next
     root.statusLoaded = true
     if (root.recentIndex >= root.recent.length) root.recentIndex = Math.max(0, root.recent.length - 1)
-    if (root.zone === "recent" && !root.recentVisible) root.zone = "grid"
+    if (root.favIndex >= root.favorites.length) root.favIndex = Math.max(0, root.favorites.length - 1)
+    if (root.zone !== "grid" && root.visibleStrips().indexOf(root.zone) < 0) root.zone = "grid"
     // On open, skip a source that isn't set up yet when another one is.
     if (root.pickReadySource) {
       root.pickReadySource = false
@@ -141,7 +150,7 @@ Item {
   function onResults(raw) {
     var r = GifModel.parseResults(raw)
     // A slower, older search finishing late must not replace the current one.
-    if (r.query !== root.filterText.slice(0, 100) || r.provider !== root.provider) return
+    if (r.query !== root.filterText.slice(0, 100) || r.provider !== root.provider || r.kind !== root.kind) return
     root.loading = false
     root.errorCode = r.error
     root.results = r.items
@@ -175,6 +184,23 @@ Item {
     run(setProc, ["key-remove", provider])
   }
 
+  function clearFavorites() {
+    root.notice = ""
+    run(setProc, ["fav", "clear"])
+  }
+
+  function toggleKind() {
+    if (root.provider === "local") return
+    root.results = []
+    setOption("kind", root.status.kind === "stickers" ? "gifs" : "stickers")
+  }
+
+  function toggleFavorite(item) {
+    if (!item) return
+    root.notice = root.favoriteSet[item.url] ? "fav-removed" : "fav-added"
+    run(setProc, ["fav", "toggle", item.url, item.provider || root.provider, item.preview, item.title || ""])
+  }
+
   function clearRecent() {
     root.notice = ""
     run(setProc, ["recent", "clear"])
@@ -199,6 +225,7 @@ Item {
     else if (row.kind === "key") pasteKey(row.provider)
     else if (row.kind === "folder") openSignup("local", false)
     else if (row.key === "clearRecent") clearRecent()
+    else if (row.key === "clearFavorites") clearFavorites()
   }
 
   function showSettings(show) {
@@ -218,27 +245,58 @@ Item {
     resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
   }
 
+  // Strips above the grid that are showing, top to bottom.
+  function visibleStrips() {
+    var out = []
+    if (root.favVisible) out.push("fav")
+    if (root.recentVisible) out.push("recent")
+    return out
+  }
+
+  function stripItems(z) { return z === "fav" ? root.favorites : root.recent }
+  function stripIndex(z) { return z === "fav" ? root.favIndex : root.recentIndex }
+  function stripView(z) { return z === "fav" ? favStrip : recentStrip }
+
+  function enterStrip(z, index) {
+    var n = stripItems(z).length
+    var i = Math.max(0, Math.min(n - 1, index))
+    root.zone = z
+    if (z === "fav") root.favIndex = i
+    else root.recentIndex = i
+    stripView(z).ensure(i)
+  }
+
   function moveUp() {
-    if (root.zone === "grid" && root.recentVisible && (!root.cursorActive || root.selectedIndex < root.columns)) {
-      root.zone = "recent"
-      root.recentIndex = Math.min(root.recent.length - 1, root.cursorActive ? root.selectedIndex : 0)
-      recentList.positionViewAtIndex(root.recentIndex, ListView.Contain)
-    } else if (root.zone === "grid") select(-root.columns)
+    var strips = visibleStrips()
+    if (root.zone === "grid") {
+      if (strips.length > 0 && (!root.cursorActive || root.selectedIndex < root.columns))
+        enterStrip(strips[strips.length - 1], root.cursorActive ? root.selectedIndex : 0)
+      else select(-root.columns)
+    } else {
+      var pos = strips.indexOf(root.zone)
+      if (pos > 0) enterStrip(strips[pos - 1], stripIndex(root.zone))
+    }
   }
 
   function moveDown() {
-    if (root.zone === "recent") {
-      root.zone = "grid"
-      root.cursorActive = root.results.length > 0
-      root.selectedIndex = Math.min(root.results.length - 1, Math.max(0, root.recentIndex))
-    } else select(root.columns)
+    if (root.zone === "grid") { select(root.columns); return }
+    var strips = visibleStrips()
+    var pos = strips.indexOf(root.zone)
+    if (pos >= 0 && pos < strips.length - 1) { enterStrip(strips[pos + 1], stripIndex(root.zone)); return }
+    var from = stripIndex(root.zone)
+    root.zone = "grid"
+    root.cursorActive = root.results.length > 0
+    root.selectedIndex = Math.min(root.results.length - 1, Math.max(0, from))
   }
 
   function moveSide(delta) {
-    if (root.zone === "recent") {
-      root.recentIndex = Math.max(0, Math.min(root.recent.length - 1, root.recentIndex + delta))
-      recentList.positionViewAtIndex(root.recentIndex, ListView.Contain)
-    } else select(delta)
+    if (root.zone === "grid") select(delta)
+    else enterStrip(root.zone, stripIndex(root.zone) + delta)
+  }
+
+  function currentItem() {
+    if (root.zone === "grid") return root.cursorActive ? root.results[root.selectedIndex] : null
+    return stripItems(root.zone)[stripIndex(root.zone)]
   }
 
   // swap: send the other way than configured (Shift+Enter, Shift+click).
@@ -250,10 +308,7 @@ Item {
     Quickshell.execDetached(args.concat([item.url, item.provider || root.provider, item.preview, item.title || ""]))
   }
 
-  function activateCurrent(swap) {
-    if (root.zone === "recent") activateItem(root.recent[root.recentIndex], swap)
-    else if (root.cursorActive) activateItem(root.results[root.selectedIndex], swap)
-  }
+  function activateCurrent(swap) { activateItem(currentItem(), swap) }
 
   Timer {
     id: searchDelay
@@ -298,8 +353,11 @@ Item {
     property string source: ""
     property bool hasCursor: false
     property bool dimmed: false
+    property bool favorite: false
+    property bool fit: false
     signal hovered()
     signal activated(bool swap)
+    signal favoriteToggled()
 
     readonly property int frame: Math.max(3, Style.space(5))
 
@@ -319,7 +377,7 @@ Item {
         source: tile.source
         asynchronous: true
         cache: true
-        fillMode: Image.PreserveAspectCrop
+        fillMode: tile.fit ? Image.PreserveAspectFit : Image.PreserveAspectCrop
         playing: root.opened && status === AnimatedImage.Ready
       }
 
@@ -333,6 +391,27 @@ Item {
         border.width: Math.max(1, Style.space(2))
         border.color: root.background
       }
+
+      // Star on favorites.
+      Rectangle {
+        visible: tile.favorite
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: (tile.hasCursor ? tile.frame : 0) + Style.space(4)
+        width: starText.implicitHeight + Style.space(4)
+        height: width
+        radius: width / 2
+        color: Qt.alpha(root.background, 0.75)
+
+        Text {
+          id: starText
+          anchors.centerIn: parent
+          text: "󰓎"
+          color: root.accent
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+        }
+      }
     }
 
     MouseArea {
@@ -340,8 +419,65 @@ Item {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
       onPositionChanged: function(mouse) { if (pointerGate.moved(tileMouse, mouse)) tile.hovered() }
-      onClicked: function(mouse) { tile.activated((mouse.modifiers & Qt.ShiftModifier) !== 0) }
+      onClicked: function(mouse) {
+        if (mouse.button === Qt.RightButton) tile.favoriteToggled()
+        else tile.activated((mouse.modifiers & Qt.ShiftModifier) !== 0)
+      }
+    }
+  }
+
+  // A titled horizontal row of tiles: favorites or recently used.
+  component Strip: Column {
+    id: strip
+    property string zoneName: ""
+    property string title: ""
+    property var items: []
+    property int current: 0
+
+    function ensure(i) { stripList.positionViewAtIndex(i, ListView.Contain) }
+
+    width: parent ? parent.width : 0
+    spacing: Style.space(4)
+
+    Label {
+      text: strip.title
+      opacity: 0.6
+      font.pixelSize: Style.font.caption
+      font.bold: true
+    }
+
+    ListView {
+      id: stripList
+      width: parent.width
+      height: root.recentHeight
+      orientation: ListView.Horizontal
+      model: strip.items
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+
+      delegate: GifTile {
+        required property int index
+        required property var modelData
+        width: Math.round(root.recentHeight * 4 / 3)
+        height: root.recentHeight
+        source: modelData.preview
+        hasCursor: root.zone === strip.zoneName && index === strip.current
+        dimmed: root.zone === strip.zoneName
+        favorite: root.favoriteSet[modelData.url] === true
+        onHovered: { root.zone = strip.zoneName; if (strip.zoneName === "fav") root.favIndex = index; else root.recentIndex = index }
+        onActivated: function(swap) { root.activateItem(modelData, swap) }
+        onFavoriteToggled: root.toggleFavorite(modelData)
+      }
+
+      WheelHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: function(event) {
+          var delta = event.angleDelta.y || event.angleDelta.x
+          stripList.contentX = Math.max(0, Math.min(stripList.contentWidth - stripList.width, stripList.contentX - delta))
+        }
+      }
     }
   }
 
@@ -400,15 +536,55 @@ Item {
 
           Label {
             anchors.left: parent.left
-            anchors.right: providerTag.left
+            anchors.right: kindTabs.visible ? kindTabs.left : providerTag.left
             anchors.rightMargin: root.contentSpacing
             anchors.verticalCenter: parent.verticalCenter
             text: root.view === "settings" ? strings.t("settings.heading")
-              : (root.filterText || strings.t("search").arg(GifModel.providerLabel(root.provider)))
+              : (root.filterText || strings.t(root.kind === "stickers" ? "search.stickers" : "search").arg(GifModel.providerLabel(root.provider)))
             opacity: root.view === "settings" || root.filterText ? 1 : 0.58
             font.pixelSize: Style.font.heading
             wrapMode: Text.NoWrap
             elide: Text.ElideRight
+          }
+
+          Row {
+            id: kindTabs
+            anchors.right: providerTag.left
+            anchors.rightMargin: root.contentSpacing
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.view === "main" && root.provider !== "local"
+            spacing: Style.space(2)
+
+            Repeater {
+              model: ["gifs", "stickers"]
+              delegate: Rectangle {
+                required property string modelData
+                readonly property bool on: root.status.kind === modelData
+                width: kindText.implicitWidth + Style.spacing.md * 2
+                height: kindText.implicitHeight + Style.spacing.controlPaddingY * 2
+                radius: root.cornerRadius
+                color: on ? root.accent : kindMouse.containsMouse ? Qt.alpha(root.accent, 0.3) : Qt.alpha(root.foreground, 0.07)
+
+                Text {
+                  id: kindText
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  text: strings.t("kind." + parent.modelData)
+                  color: parent.on ? root.background : root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.bold: parent.on
+                }
+
+                MouseArea {
+                  id: kindMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: if (!parent.on) root.toggleKind()
+                }
+              }
+            }
           }
 
           Label {
@@ -449,56 +625,31 @@ Item {
           }
         }
 
-        // Recently sent GIFs, shown above the results while nothing is typed.
-        Column {
-          id: recentSection
-          width: parent.width
+        // Favorites, then recently sent GIFs, while nothing is typed.
+        Strip {
+          id: favStrip
+          visible: root.favVisible
+          zoneName: "fav"
+          title: strings.t("favorites")
+          items: root.favorites
+          current: root.favIndex
+        }
+
+        Strip {
+          id: recentStrip
           visible: root.recentVisible
-          spacing: Style.space(4)
-
-          Label {
-            text: strings.t("recent")
-            opacity: 0.6
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-
-          ListView {
-            id: recentList
-            width: parent.width
-            height: root.recentHeight
-            orientation: ListView.Horizontal
-            model: root.recent
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-
-            delegate: GifTile {
-              required property int index
-              required property var modelData
-              width: Math.round(root.recentHeight * 4 / 3)
-              height: root.recentHeight
-              source: modelData.preview
-              hasCursor: root.zone === "recent" && index === root.recentIndex
-              dimmed: root.zone === "recent"
-              onHovered: { root.zone = "recent"; root.recentIndex = index }
-              onActivated: function(swap) { root.activateItem(modelData, swap) }
-            }
-
-            WheelHandler {
-              acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-              onWheel: function(event) {
-                var delta = event.angleDelta.y || event.angleDelta.x
-                recentList.contentX = Math.max(0, Math.min(recentList.contentWidth - recentList.width, recentList.contentX - delta))
-              }
-            }
-          }
+          zoneName: "recent"
+          title: strings.t("recent")
+          items: root.recent
+          current: root.recentIndex
         }
 
         Item {
           id: body
           width: parent.width
           height: parent.height - root.headerHeight - root.footerHeight - root.contentSpacing * 2
-            - (recentSection.visible ? recentSection.height + root.contentSpacing : 0)
+            - (favStrip.visible ? favStrip.height + root.contentSpacing : 0)
+            - (recentStrip.visible ? recentStrip.height + root.contentSpacing : 0)
 
           SettingsView {
             id: settingsView
@@ -525,7 +676,10 @@ Item {
               source: modelData.preview
               hasCursor: root.zone === "grid" && root.cursorActive && index === root.selectedIndex
               dimmed: root.zone === "grid" && root.cursorActive
+              favorite: root.favoriteSet[modelData.url] === true
+              fit: root.kind === "stickers"
               onHovered: { root.zone = "grid"; root.cursorActive = true; root.selectedIndex = index }
+              onFavoriteToggled: root.toggleFavorite(modelData)
               onActivated: function(swap) { root.activateItem(modelData, swap) }
             }
           }
@@ -627,16 +781,24 @@ Item {
           }
         }
 
-        Label {
+        Item {
           width: parent.width
           height: root.footerHeight
+
+        Label {
+          anchors.left: parent.left
+          anchors.right: poweredBy.left
+          anchors.rightMargin: root.contentSpacing
+          height: root.footerHeight
           font.pixelSize: Style.font.caption
-          opacity: root.notice === "key-saved" || root.notice === "key-invalid" || root.notice === "copied" ? 1 : 0.6
+          opacity: root.notice !== "" && root.notice !== "saving-key" ? 1 : 0.6
           font.bold: opacity === 1
           wrapMode: Text.NoWrap
           elide: Text.ElideRight
           verticalAlignment: Text.AlignVCenter
-          text: root.notice === "key-saved" ? strings.t("notice.keySaved")
+          text: root.notice === "fav-added" ? strings.t("notice.favAdded")
+            : root.notice === "fav-removed" ? strings.t("notice.favRemoved")
+            : root.notice === "key-saved" ? strings.t("notice.keySaved")
             : root.notice === "key-invalid" ? strings.t("setup.invalid")
             : root.notice === "copied" ? strings.t("setup.copied")
             : root.view === "settings" ? strings.t("settings.footer")
@@ -644,7 +806,20 @@ Item {
             : strings.t("footer")
                 .arg(strings.t("mode." + root.status.mode))
                 .arg(strings.t(root.status.mode === "link" ? "mode.file" : "mode.link"))
-              + (root.provider === "local" ? "" : "  ·  Powered by " + GifModel.providerLabel(root.provider))
+        }
+
+        Label {
+          id: poweredBy
+          anchors.right: parent.right
+          height: root.footerHeight
+          visible: root.view === "main" && root.provider !== "local"
+          width: visible ? implicitWidth : 0
+          font.pixelSize: Style.font.caption
+          opacity: 0.45
+          wrapMode: Text.NoWrap
+          verticalAlignment: Text.AlignVCenter
+          text: "Powered by " + GifModel.providerLabel(root.provider)
+        }
         }
       }
     }
@@ -678,6 +853,10 @@ Item {
       root.notice = ""
     } else if (ctrl && event.key === Qt.Key_E) {
       root.setOption("enter", !root.status.enter)
+    } else if (ctrl && event.key === Qt.Key_D) {
+      root.toggleFavorite(root.currentItem())
+    } else if (ctrl && event.key === Qt.Key_T) {
+      root.toggleKind()
     } else if (ctrl && event.key === Qt.Key_O && !root.providerReady) {
       root.openSignup(root.provider, false)
     } else if (ctrl && event.key === Qt.Key_C && !root.providerReady) {

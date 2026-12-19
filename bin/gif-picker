@@ -2,14 +2,16 @@
 # gif-picker — backend for the cody.gifs Omarchy shell overlay.
 #
 #   gif-picker status                       JSON: provider, mode, enter, which sources are ready
-#   gif-picker search [query]               JSON: {query, provider, items:[{id,title,preview,url}]}
+#   gif-picker search [query]               JSON: {query, provider, kind, items:[{id,title,preview,url}]}
 #   gif-picker insert [--swap] <url-or-path> [provider preview title]
 #                                           Send the GIF to the focused window and remember it
-#   gif-picker set <provider|mode|enter|rating|locale|showRecent|localDir> <value>
+#   gif-picker set <provider|kind|mode|enter|rating|locale|showRecent|localDir> <value>
 #   gif-picker key <giphy|klipy> <key>      Store an API key
 #   gif-picker key-from-clipboard <giphy|klipy>
 #   gif-picker key-remove <giphy|klipy>
 #   gif-picker recent [clear|remove <url>]  List, clear or edit recently sent GIFs
+#   gif-picker fav [toggle <url> <provider> <preview> [title]|remove <url>|clear]
+#                                           List or edit favorites
 #   gif-picker signup <giphy|klipy|local> [--copy]  Open (or copy) where to get a key / the GIF folder
 #   gif-picker open                         Toggle the overlay
 #
@@ -24,6 +26,8 @@ CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/gif-picker"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/gif-picker"
 RECENT="$STATE_DIR/recent.json"
 RECENT_MAX=24
+FAVORITES="$STATE_DIR/favorites.json"
+FAVORITES_MAX=200
 LIMIT=48
 
 die() { printf 'gif-picker: %s\n' "$*" >&2; exit 1; }
@@ -38,7 +42,7 @@ ensure_config() {
   [[ -f $CONFIG ]] && return
   mkdir -p "$CONFIG_DIR"
   (umask 077; jq -n --arg locale "$(default_locale)" --arg dir "$HOME/Pictures/GIFs" '{
-    provider: "giphy", mode: "link", enter: true, showRecent: true,
+    provider: "giphy", kind: "gifs", mode: "link", enter: true, showRecent: true,
     giphyKey: "", klipyKey: "",
     localDir: $dir, rating: "pg-13", locale: $locale
   }' > "$CONFIG")
@@ -70,55 +74,87 @@ fetch_json() {
     -H 'Accept: application/json'
 }
 
-recent_list() {
-  [[ -s $RECENT ]] && jq -c 'if type == "array" then . else [] end' "$RECENT" 2>/dev/null || echo '[]'
+# Recent and favorites are JSON arrays of {url, provider, preview, title}.
+list_read() {
+  [[ -s $1 ]] && jq -c 'if type == "array" then . else [] end' "$1" 2>/dev/null || echo '[]'
 }
 
-recent_write() {
+list_write() {
   local tmp
   mkdir -p "$STATE_DIR"
-  tmp=$(mktemp "$STATE_DIR/.recent.XXXXXX") || return 1
-  cat > "$tmp" && mv "$tmp" "$RECENT"
+  tmp=$(mktemp "$STATE_DIR/.list.XXXXXX") || return 1
+  cat > "$tmp" && mv "$tmp" "$1"
+}
+
+recent_list() { list_read "$RECENT"; }
+recent_write() { list_write "$RECENT"; }
+
+# Validates an item and prints it as JSON, or prints nothing. A local GIF's
+# preview is derived from its path; a remote one must be a plain https URL.
+item_json() {
+  local url=$1 provider=$2 preview=$3 title=$4
+  [[ $provider =~ ^(giphy|klipy|local)$ ]] || return 0
+  if [[ $provider == local ]]; then
+    [[ $url == /* && -f $url ]] || return 0
+    preview="file://$(jq -rn --arg p "$url" '$p | split("/") | map(@uri) | join("/")')"
+  else
+    [[ $url =~ ^https://[^[:space:]\"\<\>]{1,600}$ ]] || return 0
+    [[ $preview =~ ^https://[^[:space:]\"\<\>]{1,600}$ ]] || return 0
+  fi
+  jq -cn --arg u "$url" --arg p "$provider" --arg v "$preview" --arg t "${title:0:120}" \
+    '{url: $u, provider: $p, preview: $v, title: $t}'
 }
 
 # Puts a sent GIF first in the recent list (deduplicated by URL, capped).
 recent_add() {
-  local url=$1 provider=$2 preview=$3 title=$4
-  [[ $provider =~ ^(giphy|klipy|local)$ ]] || return 0
-  if [[ $provider == local ]]; then
-    preview="file://$(jq -rn --arg p "$url" '$p | split("/") | map(@uri) | join("/")')"
-  else
-    [[ $preview =~ ^https://[^[:space:]\"\<\>]{1,600}$ ]] || return 0
-  fi
-  recent_list | jq -c --arg u "$url" --arg p "$provider" --arg v "$preview" --arg t "${title:0:120}" --argjson n $RECENT_MAX \
-    '[{url: $u, provider: $p, preview: $v, title: $t}] + map(select(.url != $u)) | .[:$n]' | recent_write
+  local item; item=$(item_json "$@")
+  [[ -n $item ]] || return 0
+  recent_list | jq -c --argjson i "$item" --argjson n $RECENT_MAX \
+    '[$i] + map(select(.url != $i.url)) | .[:$n]' | recent_write
+}
+
+fav_list() { list_read "$FAVORITES"; }
+
+# Adds the item as the newest favorite, or removes it if it already is one.
+fav_toggle() {
+  local item; item=$(item_json "$@")
+  [[ -n $item ]] || die "not a valid GIF to favorite"
+  fav_list | jq -c --argjson i "$item" --argjson n $FAVORITES_MAX \
+    'if any(.[]; .url == $i.url) then map(select(.url != $i.url)) else ([$i] + .)[:$n] end' \
+    | list_write "$FAVORITES"
 }
 
 status() {
   local dir; dir=$(local_dir)
   local has_local=false
   [[ -d $dir ]] && [[ -n $(find "$dir" -maxdepth 2 -type f -iname '*.gif' -print -quit 2>/dev/null) ]] && has_local=true
-  jq -c --arg dir "$dir" --argjson local "$has_local" --argjson recent "$(recent_list)" '{
+  jq -c --arg dir "$dir" --argjson local "$has_local" --argjson recent "$(recent_list)" --argjson favorites "$(fav_list)" '{
     provider, mode, enter, rating, locale, localDir: $dir,
+    kind: (if .kind == "stickers" then "stickers" else "gifs" end),
     showRecent: (.showRecent != false),
     keys: { giphy: ((.giphyKey // "") != ""), klipy: ((.klipyKey // "") != "") },
     ready: { giphy: ((.giphyKey // "") != ""), klipy: ((.klipyKey // "") != ""), local: $local },
-    recent: $recent
+    recent: $recent,
+    favorites: $favorites
   }' "$CONFIG"
 }
 
 # Emits the normalized item list on stdout. Each normalizer keeps only https
 # URLs without whitespace or quotes, truncates titles, and caps the count.
+# "gifs" or "stickers"; both providers use it as the path segment.
+kind() { [[ $(cfg kind) == stickers ]] && echo stickers || echo gifs; }
+
 search_giphy() {
-  local q=$1 key rating lang url
+  local q=$1 key rating lang url kind
+  kind=$(kind)
   key=$(cfg giphyKey); rating=$(cfg rating); lang=$(cfg locale)
   [[ -n $key ]] || { echo '[]'; return 2; }
   if [[ -n $q ]]; then
-    url=$(jq -rn --arg k "$key" --arg q "$q" --arg r "$rating" --arg l "$lang" --argjson n $LIMIT \
-      '"https://api.giphy.com/v1/gifs/search?api_key=\($k|@uri)&q=\($q|@uri)&limit=\($n)&rating=\($r|@uri)&lang=\($l|@uri)"')
+    url=$(jq -rn --arg k "$key" --arg q "$q" --arg r "$rating" --arg l "$lang" --arg t "$kind" --argjson n $LIMIT \
+      '"https://api.giphy.com/v1/\($t)/search?api_key=\($k|@uri)&q=\($q|@uri)&limit=\($n)&rating=\($r|@uri)&lang=\($l|@uri)"')
   else
-    url=$(jq -rn --arg k "$key" --arg r "$rating" --argjson n $LIMIT \
-      '"https://api.giphy.com/v1/gifs/trending?api_key=\($k|@uri)&limit=\($n)&rating=\($r|@uri)"')
+    url=$(jq -rn --arg k "$key" --arg r "$rating" --arg t "$kind" --argjson n $LIMIT \
+      '"https://api.giphy.com/v1/\($t)/trending?api_key=\($k|@uri)&limit=\($n)&rating=\($r|@uri)"')
   fi
   fetch_json "$url" | jq -c --argjson n $LIMIT 2>/dev/null '
     def safe: if type == "string" and test("^https://[^\\s\"<>]{1,600}$") then . else null end;
@@ -131,16 +167,17 @@ search_giphy() {
 }
 
 search_klipy() {
-  local q=$1 key lang filter url
+  local q=$1 key lang filter url kind
+  kind=$(kind)
   key=$(cfg klipyKey); lang=$(cfg locale)
   [[ -n $key ]] || { echo '[]'; return 2; }
   case $(cfg rating) in g) filter=high ;; pg) filter=medium ;; r) filter=off ;; *) filter=low ;; esac
   if [[ -n $q ]]; then
-    url=$(jq -rn --arg k "$key" --arg q "$q" --arg l "$lang" --arg f "$filter" --argjson n $LIMIT \
-      '"https://api.klipy.com/api/v1/\($k|@uri)/gifs/search?q=\($q|@uri)&per_page=\($n)&locale=\($l|@uri)&content_filter=\($f)"')
+    url=$(jq -rn --arg k "$key" --arg q "$q" --arg l "$lang" --arg f "$filter" --arg t "$kind" --argjson n $LIMIT \
+      '"https://api.klipy.com/api/v1/\($k|@uri)/\($t)/search?q=\($q|@uri)&per_page=\($n)&locale=\($l|@uri)&content_filter=\($f)"')
   else
-    url=$(jq -rn --arg k "$key" --arg l "$lang" --arg f "$filter" --argjson n $LIMIT \
-      '"https://api.klipy.com/api/v1/\($k|@uri)/gifs/trending?per_page=\($n)&locale=\($l|@uri)&content_filter=\($f)"')
+    url=$(jq -rn --arg k "$key" --arg l "$lang" --arg f "$filter" --arg t "$kind" --argjson n $LIMIT \
+      '"https://api.klipy.com/api/v1/\($k|@uri)/\($t)/trending?per_page=\($n)&locale=\($l|@uri)&content_filter=\($f)"')
   fi
   # KLIPY's item schema isn't fully documented; accept the shapes seen in its
   # docs (data.data[] or data[]) and the size keys hd/md/sm/xs.
@@ -185,9 +222,11 @@ search() {
   local error=""
   [[ $rc -eq 2 ]] && error="not-configured"
   [[ $rc -ne 0 && $rc -ne 2 ]] && error="request-failed"
-  jq -c -n --arg q "$q" --arg p "$provider" --arg e "$error" --argjson items "${items:-[]}" \
-    '{query: $q, provider: $p, error: $e, items: $items}' 2>/dev/null \
-    || jq -c -n --arg q "$q" --arg p "$provider" '{query: $q, provider: $p, error: "request-failed", items: []}'
+  # Local folders have no stickers; they always answer as "gifs".
+  local kind; kind=$(kind); [[ $provider == local ]] && kind=gifs
+  jq -c -n --arg q "$q" --arg p "$provider" --arg k "$kind" --arg e "$error" --argjson items "${items:-[]}" \
+    '{query: $q, provider: $p, kind: $k, error: $e, items: $items}' 2>/dev/null \
+    || jq -c -n --arg q "$q" --arg p "$provider" --arg k "$kind" '{query: $q, provider: $p, kind: $k, error: "request-failed", items: []}'
 }
 
 paste_and_send() {
@@ -253,6 +292,7 @@ set_value() {
   local key=${1:-} value=${2:-}
   case $key in
     provider) [[ $value =~ ^(giphy|klipy|local)$ ]] || die "provider: giphy|klipy|local"; cfg_set provider "$value" ;;
+    kind)     [[ $value =~ ^(gifs|stickers)$ ]] || die "kind: gifs|stickers"; cfg_set kind "$value" ;;
     mode)     [[ $value =~ ^(link|file)$ ]] || die "mode: link|file"; cfg_set mode "$value" ;;
     enter)    [[ $value =~ ^(true|false)$ ]] || die "enter: true|false"; cfg_set enter "$value" bool ;;
     showRecent) [[ $value =~ ^(true|false)$ ]] || die "showRecent: true|false"; cfg_set showRecent "$value" bool ;;
@@ -298,6 +338,14 @@ case $cmd in
   set) set_value "${1:-}" "${2:-}" ;;
   key) set_key "${1:-}" "${2:-}" ;;
   key-remove) [[ ${1:-} =~ ^(giphy|klipy)$ ]] || die "key-remove: giphy|klipy"; cfg_set "${1}Key" "" ;;
+  fav)
+    case ${1:-} in
+      "") fav_list ;;
+      toggle) fav_toggle "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
+      remove) fav_list | jq -c --arg u "${2:-}" 'map(select(.url != $u))' | list_write "$FAVORITES" ;;
+      clear) echo '[]' | list_write "$FAVORITES" ;;
+      *) die "fav: [toggle <url> <provider> <preview> [title]|remove <url>|clear]" ;;
+    esac ;;
   recent)
     case ${1:-} in
       "") recent_list ;;
@@ -308,5 +356,5 @@ case $cmd in
   key-from-clipboard) set_key "${1:-}" "$(wl-paste --no-newline 2>/dev/null | head -c 200)" ;;
   signup) signup "${1:-}" "${2:-}" ;;
   open) omarchy-shell shell toggle cody.gifs ;;
-  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; [[ -z $cmd ]] || exit 1 ;;
+  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; [[ -z $cmd ]] || exit 1 ;;
 esac

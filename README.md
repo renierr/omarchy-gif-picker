@@ -39,11 +39,15 @@ Die Keys liegen in `~/.config/gif-picker/config.json` (Rechte 600).
 | Shift+Enter / Shift+Klick | GIF auf die andere Art senden (Link ↔ Datei) |
 | Tab / Shift+Tab | Quelle wechseln: GIPHY → KLIPY → Lokal |
 | Strg+L | senden als **Link** oder **Datei** |
+| Strg+D / Rechtsklick | als Favorit merken oder wieder entfernen (★) |
+| Strg+T / Tabs im Kopf | zwischen **GIFs** und **Stickern** wechseln |
 | Strg+E | nach dem Einfügen automatisch abschicken (an/aus) |
 | Strg+, oder Zahnrad | Einstellungen |
 | Esc | Suche leeren / schließen |
 
-**Ohne Suchbegriff** zeigt das Overlay die Trends der Quelle (GIPHY `trending`, KLIPY `gifs/trending`, je 48 Stück, gefiltert nach Jugendschutz) bzw. beim lokalen Ordner die neuesten Dateien. Darüber stehen die zuletzt gesendeten GIFs (bis 24, gespeichert in `~/.local/state/gif-picker/recent.json`).
+**Ohne Suchbegriff** zeigt das Overlay die Trends der Quelle (GIPHY `trending`, KLIPY `gifs/trending`, je 48 Stück, gefiltert nach Jugendschutz) bzw. beim lokalen Ordner die neuesten Dateien. Darüber stehen deine **Favoriten** (bis 200, `~/.local/state/gif-picker/favorites.json`) und die **zuletzt gesendeten** GIFs (bis 24, `recent.json`). Mit ↑ aus der ersten Reihe springst du hinein.
+
+**Sticker** (GIPHY `stickers/…`, KLIPY `stickers/…`) haben einen transparenten Hintergrund und werden deshalb nicht zugeschnitten. Für den eigenen Ordner gibt es keine Sticker.
 
 **Link** fügt die GIF-URL ein. Telegram, Slack und Discord zeigen sie als animiertes GIF an.
 **Datei** lädt das GIF herunter (Cache: `~/.cache/gif-picker`, 7 Tage) und legt es als Datei in die Zwischenablage (`text/uri-list`). Die App bekommt es dann wie ein angehängtes GIF.
@@ -54,12 +58,14 @@ Eigene GIFs aus dem lokalen Ordner gehen immer als Datei raus.
 Zahnrad oder **Strg+,**. Mit ↑↓ wählst du eine Zeile, mit ←→ änderst du sie, Enter übernimmt, Esc geht zurück. Mit der Maus klickst du einfach die Optionen an.
 
 - **Quelle:** GIPHY, KLIPY, Lokal
+- **Inhalt:** GIFs oder Sticker
 - **Senden als:** Link oder Datei
 - **Sofort abschicken:** Enter nach dem Einfügen
 - **Jugendschutz:** G, PG, PG-13, R (bei KLIPY: `content_filter` high, medium, low, off)
 - **Zuletzt verwendet:** Verlauf zeigen und merken
 - **API-Keys:** einfügen aus der Zwischenablage, Key holen ↗, entfernen
 - **Eigener GIF-Ordner:** öffnen; ändern mit `gif-picker set localDir <pfad>`
+- **Favoriten:** leeren
 - **Verlauf:** leeren
 
 ## Entwickeln

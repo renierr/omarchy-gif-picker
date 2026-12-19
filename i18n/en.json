@@ -11,7 +11,7 @@
   "setup.local.title": "Your own GIFs",
   "setup.local": "Put .gif files into %1 (subfolders work too). They're searched by file name.",
   "setup.other": "Tab switches between GIPHY, KLIPY and your own folder.",
-  "footer": "Enter send as %1  ·  Shift+Enter as %2  ·  Ctrl+L switch  ·  Tab source  ·  Ctrl+, settings",
+  "footer": "Enter %1  ·  Shift+Enter %2  ·  Ctrl+D ★  ·  Ctrl+T GIFs/Stickers  ·  Tab source  ·  Ctrl+, settings",
   "mode.link": "Link",
   "mode.file": "File",
   "on": "on",
@@ -44,7 +44,6 @@
     "one": "%1 GIF remembered",
     "other": "%1 GIFs remembered"
   },
-  "settings.clearRecent.button": "Clear",
   "key.saved": "saved",
   "key.missing": "not set: copy a key, then Paste",
   "key.paste": "Paste",
@@ -52,5 +51,19 @@
   "key.remove": "Remove",
   "folder.open": "Open ↗",
   "notice.keySaved": "Key saved.",
-  "footer.local": "Enter send as file  ·  Tab source  ·  Ctrl+, settings"
+  "footer.local": "Enter send as file  ·  Ctrl+D ★  ·  Tab source  ·  Ctrl+, settings",
+  "favorites": "Favorites",
+  "kind.gifs": "GIFs",
+  "kind.stickers": "Stickers",
+  "search.stickers": "Search %1 stickers…",
+  "notice.favAdded": "★ Added to favorites (Ctrl+D or right-click removes it again)",
+  "notice.favRemoved": "Removed from favorites",
+  "settings.kind": "Content",
+  "settings.kind.desc": "GIFs or stickers (transparent background). Ctrl+T switches in the search.",
+  "settings.clearFavorites": "Favorites",
+  "settings.clearFavorites.desc": {
+    "one": "%1 favorite. Ctrl+D or right-click a GIF to add or remove.",
+    "other": "%1 favorites. Ctrl+D or right-click a GIF to add or remove."
+  },
+  "settings.clear.button": "Clear"
 }

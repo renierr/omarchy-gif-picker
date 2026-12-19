@@ -120,7 +120,8 @@ Item {
             text: row.kind === "key"
                 ? (view.status.keys[row.modelData.provider] ? "✓ " + view.host.tr("key.saved") : view.host.tr("key.missing"))
               : row.kind === "folder" ? view.status.localDir + "\n" + view.host.tr("settings.localDir.desc")
-              : row.kind === "action" ? view.host.trn("settings.clearRecent.desc", view.status.recent.length)
+              : row.kind === "action" ? view.host.trn("settings." + row.modelData.key + ".desc",
+                  row.modelData.key === "clearFavorites" ? view.status.favorites.length : view.status.recent.length)
               : view.host.tr("settings." + row.modelData.key + ".desc")
           }
         }
@@ -176,8 +177,8 @@ Item {
           Chip {
             visible: row.kind === "action"
             accent: true
-            label: view.host.tr("settings.clearRecent.button")
-            onActivated: { view.current = row.index; view.host.clearRecent() }
+            label: view.host.tr("settings.clear.button")
+            onActivated: { view.current = row.index; view.host.activateSetting(row.modelData) }
           }
         }
       }

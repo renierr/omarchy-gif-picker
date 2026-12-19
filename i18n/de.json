@@ -11,7 +11,7 @@
   "setup.local.title": "Eigene GIFs",
   "setup.local": "Lege .gif-Dateien in %1 (Unterordner gehen auch). Gesucht wird nach Dateinamen.",
   "setup.other": "Tab wechselt zwischen GIPHY, KLIPY und deinem eigenen Ordner.",
-  "footer": "Enter sendet als %1  ·  Shift+Enter als %2  ·  Strg+L umstellen  ·  Tab Quelle  ·  Strg+, Einstellungen",
+  "footer": "Enter %1  ·  Shift+Enter %2  ·  Strg+D ★  ·  Strg+T GIFs/Sticker  ·  Tab Quelle  ·  Strg+, Einstellungen",
   "mode.link": "Link",
   "mode.file": "Datei",
   "on": "an",
@@ -44,7 +44,6 @@
     "one": "%1 GIF gemerkt",
     "other": "%1 GIFs gemerkt"
   },
-  "settings.clearRecent.button": "Leeren",
   "key.saved": "gespeichert",
   "key.missing": "fehlt: Key kopieren, dann Einfügen",
   "key.paste": "Einfügen",
@@ -52,5 +51,19 @@
   "key.remove": "Entfernen",
   "folder.open": "Öffnen ↗",
   "notice.keySaved": "Key gespeichert.",
-  "footer.local": "Enter sendet als Datei  ·  Tab Quelle  ·  Strg+, Einstellungen"
+  "footer.local": "Enter sendet als Datei  ·  Strg+D ★  ·  Tab Quelle  ·  Strg+, Einstellungen",
+  "favorites": "Favoriten",
+  "kind.gifs": "GIFs",
+  "kind.stickers": "Sticker",
+  "search.stickers": "%1-Sticker suchen…",
+  "notice.favAdded": "★ Zu Favoriten hinzugefügt (Strg+D oder Rechtsklick entfernt wieder)",
+  "notice.favRemoved": "Aus Favoriten entfernt",
+  "settings.kind": "Inhalt",
+  "settings.kind.desc": "GIFs oder Sticker (transparenter Hintergrund). Strg+T wechselt in der Suche.",
+  "settings.clearFavorites": "Favoriten",
+  "settings.clearFavorites.desc": {
+    "one": "%1 Favorit. Strg+D oder Rechtsklick auf ein GIF fügt hinzu oder entfernt.",
+    "other": "%1 Favoriten. Strg+D oder Rechtsklick auf ein GIF fügt hinzu oder entfernt."
+  },
+  "settings.clear.button": "Leeren"
 }
