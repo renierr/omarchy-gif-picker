@@ -63,7 +63,7 @@ Zahnrad oder **Strg+,**. Mit ↑↓ wählst du eine Zeile, mit ←→ änderst d
 - **Sofort abschicken:** Enter nach dem Einfügen
 - **Jugendschutz:** G, PG, PG-13, R (bei KLIPY: `content_filter` high, medium, low, off)
 - **Zuletzt verwendet:** Verlauf zeigen und merken
-- **Sticker als WebP (experimentell):** Sticker im Datei-Modus als animiertes WebP mit Transparenz senden statt als GIF. Telegram wandelt GIFs in Videos ohne Transparenz um, WebP zeigt es eventuell als echten Sticker an.
+- **Sticker als WebP:** Sticker im Datei-Modus als WebP statt als GIF senden. In **Telegram Desktop** wird daraus ein echter, transparenter Sticker, aber nur, wenn im Einfüge-Dialog „Send as a document“ angehakt ist (die Einstellung merkt sich Telegram), und **ohne Animation**: Telegram zeigt WebP-Sticker immer als Standbild, animierte Sticker gibt es dort nur als TGS oder WebM aus Sticker-Packs. **Telegram Web** verschickt WebP immer als Datei. Ist die Option aus, geht der Sticker als animiertes GIF raus.
 - **API-Keys:** einfügen aus der Zwischenablage, Key holen ↗, entfernen
 - **Eigener GIF-Ordner:** öffnen; ändern mit `gif-picker set localDir <pfad>`
 - **Favoriten:** leeren
