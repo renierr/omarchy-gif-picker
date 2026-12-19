@@ -57,3 +57,11 @@ assert.equal(M.parseStatus(JSON.stringify({ kind: "memes" })).kind, "gifs")
 assert.equal(M.urlSet(fs.favorites)["https://a/f.gif"], true)
 assert.equal(M.parseResults(JSON.stringify({ provider: "klipy", kind: "stickers", items: [] })).kind, "stickers")
 console.log("ok   favorites + kind model")
+
+const wr = M.parseResults(JSON.stringify({ provider: "klipy", kind: "stickers", items: [
+  { id: "1", preview: "https://a/1.gif", url: "https://a/1.gif", webp: "https://a/1.webp" },
+  { id: "2", preview: "https://a/2.gif", url: "https://a/2.gif", webp: "javascript:x" } ] }))
+assert.equal(wr.items[0].webp, "https://a/1.webp")
+assert.equal(wr.items[1].webp, "")
+assert.equal(M.parseStatus(JSON.stringify({ stickerWebp: true })).stickerWebp, true)
+console.log("ok   webp model")

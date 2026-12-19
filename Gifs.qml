@@ -198,7 +198,7 @@ Item {
   function toggleFavorite(item) {
     if (!item) return
     root.notice = root.favoriteSet[item.url] ? "fav-removed" : "fav-added"
-    run(setProc, ["fav", "toggle", item.url, item.provider || root.provider, item.preview, item.title || ""])
+    run(setProc, ["fav", "toggle", item.url, item.provider || root.provider, item.preview, item.title || "", item.webp || ""])
   }
 
   function clearRecent() {
@@ -305,6 +305,7 @@ Item {
     root.dismiss()
     var args = [root.backend, "insert"]
     if (swap) args.push("--swap")
+    if (item.webp) args.push("--webp", item.webp)
     Quickshell.execDetached(args.concat([item.url, item.provider || root.provider, item.preview, item.title || ""]))
   }
 

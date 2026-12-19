@@ -63,6 +63,7 @@ Zahnrad oder **Strg+,**. Mit ↑↓ wählst du eine Zeile, mit ←→ änderst d
 - **Sofort abschicken:** Enter nach dem Einfügen
 - **Jugendschutz:** G, PG, PG-13, R (bei KLIPY: `content_filter` high, medium, low, off)
 - **Zuletzt verwendet:** Verlauf zeigen und merken
+- **Sticker als WebP (experimentell):** Sticker im Datei-Modus als animiertes WebP mit Transparenz senden statt als GIF. Telegram wandelt GIFs in Videos ohne Transparenz um, WebP zeigt es eventuell als echten Sticker an.
 - **API-Keys:** einfügen aus der Zwischenablage, Key holen ↗, entfernen
 - **Eigener GIF-Ordner:** öffnen; ändern mit `gif-picker set localDir <pfad>`
 - **Favoriten:** leeren

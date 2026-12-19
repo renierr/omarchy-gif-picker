@@ -17,6 +17,7 @@ var SETTINGS = [
   { key: "enter", kind: "toggle" },
   { key: "rating", kind: "choice", options: RATINGS },
   { key: "showRecent", kind: "toggle" },
+  { key: "stickerWebp", kind: "toggle" },
   { key: "giphyKey", kind: "key", provider: "giphy" },
   { key: "klipyKey", kind: "key", provider: "klipy" },
   { key: "localDir", kind: "folder" },
@@ -88,7 +89,8 @@ function parseResults(raw) {
       id: String(it.id || "").slice(0, 2000),
       title: typeof it.title === "string" ? it.title.slice(0, 120) : "",
       preview: preview,
-      url: url
+      url: url,
+      webp: safeUrl(it.webp, false)
     })
   }
   return out
@@ -105,14 +107,14 @@ function parseRecent(list) {
     var url = typeof it.url === "string" ? it.url : ""
     url = isLocal ? (url.charAt(0) === "/" && url.length < 2000 ? url : "") : safeUrl(url, false)
     if (!preview || !url) continue
-    out.push({ id: url, provider: it.provider, preview: preview, url: url,
+    out.push({ id: url, provider: it.provider, preview: preview, url: url, webp: safeUrl(it.webp, false),
                title: typeof it.title === "string" ? it.title.slice(0, 120) : "" })
   }
   return out
 }
 
 function parseStatus(raw) {
-  var s = { provider: "giphy", mode: "link", enter: true, rating: "pg-13", locale: "en", showRecent: true, localDir: "",
+  var s = { provider: "giphy", mode: "link", enter: true, rating: "pg-13", locale: "en", showRecent: true, stickerWebp: false, localDir: "",
             kind: "gifs", keys: { giphy: false, klipy: false }, ready: { giphy: false, klipy: false, local: false },
             recent: [], favorites: [] }
   var data
@@ -122,6 +124,7 @@ function parseStatus(raw) {
   if (data.mode === "file" || data.mode === "link") s.mode = data.mode
   s.enter = data.enter !== false
   s.showRecent = data.showRecent !== false
+  s.stickerWebp = data.stickerWebp === true
   if (RATINGS.indexOf(data.rating) >= 0) s.rating = data.rating
   if (typeof data.locale === "string" && /^[a-z]{2}$/.test(data.locale)) s.locale = data.locale
   if (data.keys && typeof data.keys === "object") { s.keys.giphy = data.keys.giphy === true; s.keys.klipy = data.keys.klipy === true }

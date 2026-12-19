@@ -65,5 +65,7 @@
     "one": "%1 favorite. Ctrl+D or right-click a GIF to add or remove.",
     "other": "%1 favorites. Ctrl+D or right-click a GIF to add or remove."
   },
-  "settings.clear.button": "Clear"
+  "settings.clear.button": "Clear",
+  "settings.stickerWebp": "Stickers as WebP (experimental)",
+  "settings.stickerWebp.desc": "When a sticker goes as a file, send the WebP version, which keeps its transparency. Telegram may then show it as a real sticker."
 }

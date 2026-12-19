@@ -3,14 +3,14 @@
 #
 #   gif-picker status                       JSON: provider, mode, enter, which sources are ready
 #   gif-picker search [query]               JSON: {query, provider, kind, items:[{id,title,preview,url}]}
-#   gif-picker insert [--swap] <url-or-path> [provider preview title]
+#   gif-picker insert [--swap] [--webp <url>] <url-or-path> [provider preview title]
 #                                           Send the GIF to the focused window and remember it
-#   gif-picker set <provider|kind|mode|enter|rating|locale|showRecent|localDir> <value>
+#   gif-picker set <provider|kind|mode|enter|rating|locale|showRecent|stickerWebp|localDir> <value>
 #   gif-picker key <giphy|klipy> <key>      Store an API key
 #   gif-picker key-from-clipboard <giphy|klipy>
 #   gif-picker key-remove <giphy|klipy>
 #   gif-picker recent [clear|remove <url>]  List, clear or edit recently sent GIFs
-#   gif-picker fav [toggle <url> <provider> <preview> [title]|remove <url>|clear]
+#   gif-picker fav [toggle <url> <provider> <preview> [title] [webp]|remove <url>|clear]
 #                                           List or edit favorites
 #   gif-picker signup <giphy|klipy|local> [--copy]  Open (or copy) where to get a key / the GIF folder
 #   gif-picker open                         Toggle the overlay
@@ -91,8 +91,12 @@ recent_write() { list_write "$RECENT"; }
 
 # Validates an item and prints it as JSON, or prints nothing. A local GIF's
 # preview is derived from its path; a remote one must be a plain https URL.
+safe_https() { [[ ${1:-} =~ ^https://[^[:space:]\"\<\>]{1,600}$ ]]; }
+
+# Optional 5th argument: a WebP version of a sticker, kept only if it's a plain https URL.
 item_json() {
-  local url=$1 provider=$2 preview=$3 title=$4
+  local url=$1 provider=$2 preview=$3 title=$4 webp=${5:-}
+  safe_https "$webp" || webp=""
   [[ $provider =~ ^(giphy|klipy|local)$ ]] || return 0
   if [[ $provider == local ]]; then
     [[ $url == /* && -f $url ]] || return 0
@@ -101,8 +105,8 @@ item_json() {
     [[ $url =~ ^https://[^[:space:]\"\<\>]{1,600}$ ]] || return 0
     [[ $preview =~ ^https://[^[:space:]\"\<\>]{1,600}$ ]] || return 0
   fi
-  jq -cn --arg u "$url" --arg p "$provider" --arg v "$preview" --arg t "${title:0:120}" \
-    '{url: $u, provider: $p, preview: $v, title: $t}'
+  jq -cn --arg u "$url" --arg p "$provider" --arg v "$preview" --arg t "${title:0:120}" --arg w "$webp" \
+    '{url: $u, provider: $p, preview: $v, title: $t} + (if $w != "" then {webp: $w} else {} end)'
 }
 
 # Puts a sent GIF first in the recent list (deduplicated by URL, capped).
@@ -132,6 +136,7 @@ status() {
     provider, mode, enter, rating, locale, localDir: $dir,
     kind: (if .kind == "stickers" then "stickers" else "gifs" end),
     showRecent: (.showRecent != false),
+    stickerWebp: (.stickerWebp == true),
     keys: { giphy: ((.giphyKey // "") != ""), klipy: ((.klipyKey // "") != "") },
     ready: { giphy: ((.giphyKey // "") != ""), klipy: ((.klipyKey // "") != ""), local: $local },
     recent: $recent,
@@ -162,7 +167,8 @@ search_giphy() {
       | { id: (.id | tostring | .[:64]),
           title: ((.title // "") | tostring | .[:120]),
           preview: ((.images.fixed_width_small.url // .images.fixed_width_downsampled.url // .images.fixed_width.url) | safe),
-          url: ((.images.downsized.url // .images.original.url) | safe) }
+          url: ((.images.downsized.url // .images.original.url) | safe),
+          webp: ((.images.fixed_width.webp // .images.original.webp) | safe) }
       | select(.preview and .url) ]'
 }
 
@@ -188,7 +194,8 @@ search_klipy() {
       | { id: ((.id // .slug // "") | tostring | .[:64]),
           title: ((.title // "") | tostring | .[:120]),
           preview: ((gifurl("sm") // gifurl("xs") // gifurl("tinygif") // gifurl("md")) | safe),
-          url: ((gifurl("md") // gifurl("hd") // gifurl("gif")) | safe) }
+          url: ((gifurl("md") // gifurl("hd") // gifurl("gif")) | safe),
+          webp: ((.file.md.webp.url // .file.hd.webp.url // .file.sm.webp.url) | safe) }
       | select(.preview and .url) ]'
 }
 
@@ -247,16 +254,21 @@ copy_file() {
 }
 
 insert() {
-  local mode file
+  local mode file webp="" ext=gif mime=image/gif
   mode=$(cfg mode)
-  # --swap sends the other way than configured (Shift+Enter in the overlay).
-  if [[ ${1:-} == --swap ]]; then
-    shift
-    [[ $mode == link ]] && mode=file || mode=link
-  fi
+  while [[ ${1:-} == --* ]]; do
+    case $1 in
+      # --swap sends the other way than configured (Shift+Enter in the overlay).
+      --swap) [[ $mode == link ]] && mode=file || mode=link; shift ;;
+      # --webp: a sticker's WebP version, sent instead of the GIF when the
+      # stickerWebp option is on and the sticker goes as a file.
+      --webp) webp=${2:-}; shift 2 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
   local target=${1:-}
   [[ -n $target ]] || die "insert needs a URL or path"
-  [[ $(cfg showRecent) == false ]] || recent_add "$target" "${2:-}" "${3:-}" "${4:-}"
+  [[ $(cfg showRecent) == false ]] || recent_add "$target" "${2:-}" "${3:-}" "${4:-}" "$webp"
 
   if [[ $target == /* ]]; then
     [[ -f $target ]] || die "no such file: $target"
@@ -272,8 +284,11 @@ insert() {
       paste_and_send 0.25
       return
     fi
+    if [[ -n $webp && $(cfg stickerWebp) == true ]] && safe_https "$webp"; then
+      target=$webp ext=webp mime=image/webp
+    fi
     mkdir -p "$CACHE_DIR"
-    file="$CACHE_DIR/$(printf '%s' "$target" | sha1sum | cut -c1-16).gif"
+    file="$CACHE_DIR/$(printf '%s' "$target" | sha1sum | cut -c1-16).$ext"
     if [[ ! -s $file ]]; then
       curl --silent --fail --proto '=https' --max-time 20 --max-filesize 20000000 \
         -o "$file.part" -- "$target" || { rm -f "$file.part"; omarchy-notification-send "GIF" "Download failed" 2>/dev/null; die "download failed"; }
@@ -283,7 +298,7 @@ insert() {
     find "$CACHE_DIR" -type f -mtime +7 -delete 2>/dev/null
   fi
 
-  [[ $(file --brief --mime-type -- "$file") == image/gif ]] || die "not a GIF: $file"
+  [[ $(file --brief --mime-type -- "$file") == "$mime" ]] || die "not a ${ext^^}: $file"
   copy_file "$file"
   paste_and_send 0.9
 }
@@ -296,6 +311,7 @@ set_value() {
     mode)     [[ $value =~ ^(link|file)$ ]] || die "mode: link|file"; cfg_set mode "$value" ;;
     enter)    [[ $value =~ ^(true|false)$ ]] || die "enter: true|false"; cfg_set enter "$value" bool ;;
     showRecent) [[ $value =~ ^(true|false)$ ]] || die "showRecent: true|false"; cfg_set showRecent "$value" bool ;;
+    stickerWebp) [[ $value =~ ^(true|false)$ ]] || die "stickerWebp: true|false"; cfg_set stickerWebp "$value" bool ;;
     rating)   [[ $value =~ ^(g|pg|pg-13|r)$ ]] || die "rating: g|pg|pg-13|r"; cfg_set rating "$value" ;;
     locale)   [[ $value =~ ^[a-z]{2}$ ]] || die "locale: two-letter code"; cfg_set locale "$value" ;;
     localDir) [[ -n $value ]] || die "localDir: path"; cfg_set localDir "$value" ;;
@@ -341,7 +357,7 @@ case $cmd in
   fav)
     case ${1:-} in
       "") fav_list ;;
-      toggle) fav_toggle "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
+      toggle) fav_toggle "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" ;;
       remove) fav_list | jq -c --arg u "${2:-}" 'map(select(.url != $u))' | list_write "$FAVORITES" ;;
       clear) echo '[]' | list_write "$FAVORITES" ;;
       *) die "fav: [toggle <url> <provider> <preview> [title]|remove <url>|clear]" ;;

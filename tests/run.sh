@@ -90,6 +90,17 @@ check "status carries favorites" '[[ $("$gp" status | jq ".favorites | length") 
 "$gp" fav clear
 check "fav clear" '[[ $("$gp" fav) == "[]" ]]'
 
+# Sticker as WebP: only with stickerWebp on and in file mode.
+printf 'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00' > "$tmp/fake.webp"
+"$gp" set mode file; "$gp" set stickerWebp true; "$gp" set showRecent true
+FIXTURE=$tmp/fake.webp "$gp" insert --webp https://static.klipy.com/st.webp https://static.klipy.com/st.gif klipy https://static.klipy.com/s.gif S 2>/dev/null
+check "stickerWebp downloads the webp" 'grep -q "st.webp" "$CURL_LOG" && ls "$XDG_CACHE_HOME/gif-picker/"*.webp >/dev/null 2>&1'
+check "recent keeps webp" '[[ $("$gp" recent | jq -r ".[0].webp") == https://static.klipy.com/st.webp ]]'
+"$gp" set stickerWebp false; : > "$CURL_LOG"
+FIXTURE=$tmp/fake.gif "$gp" insert --webp https://static.klipy.com/st2.webp https://static.klipy.com/st2.gif klipy https://static.klipy.com/s.gif S 2>/dev/null
+check "stickerWebp off sends the gif" 'grep -q "st2.gif" "$CURL_LOG"'
+"$gp" set mode link; "$gp" recent clear
+
 "$gp" key-remove klipy
 check "key-remove" '[[ $("$gp" status | jq .keys.klipy) == false ]]'
 
